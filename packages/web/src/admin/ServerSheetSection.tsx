@@ -222,7 +222,7 @@ export function ServerSheetSection({ state }: { state: AdminStateDto }) {
   const trackLabel = trackInfo?.name ?? (entries?.track ? pretty(cleanTrackId(entries.track)) : t('Circuito'));
 
   return (
-    <div className="sheet">
+    <div className="sheet" data-guide="sheet">
       <p className="hint">{t('Así se ve tu servidor en Content Manager cuando alguien lo elige. A la izquierda escribes; a la derecha ves cómo queda. Usa la barra sobre el texto que selecciones. Se guarda en los archivos del servidor y se aplica al reiniciarlo.')}</p>
       {saved.missing && <p className="warn">{t('No se encuentra el archivo {file}. Arranca el servidor una vez para que se cree.', { file: saved.missing })}</p>}
 

@@ -2,8 +2,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { t, tm } from '../i18n';
 
 /** Botón que pide una segunda pulsación para acciones que no se pueden deshacer (expulsar, parar...). */
-export function ConfirmButton({ label, confirmLabel = t('Confirmar'), onConfirm, danger = false, disabled = false }: {
-  label: string; confirmLabel?: string; onConfirm: () => unknown; danger?: boolean; disabled?: boolean;
+export function ConfirmButton({ label, confirmLabel = t('Confirmar'), onConfirm, danger = false, disabled = false, small = false }: {
+  label: string; confirmLabel?: string; onConfirm: () => unknown; danger?: boolean; disabled?: boolean; small?: boolean;
 }) {
   const [armed, setArmed] = useState(false);
   const timer = useRef<number | undefined>(undefined);
@@ -11,7 +11,7 @@ export function ConfirmButton({ label, confirmLabel = t('Confirmar'), onConfirm,
   return (
     <button
       type="button"
-      className={`btn ${danger ? 'danger' : ''} ${armed ? 'armed' : ''}`}
+      className={`btn ${small ? 'small' : ''} ${danger ? 'danger' : ''} ${armed ? 'armed' : ''}`}
       disabled={disabled}
       onClick={() => {
         if (!armed) {

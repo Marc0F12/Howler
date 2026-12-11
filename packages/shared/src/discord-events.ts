@@ -5,7 +5,7 @@ export type DiscordEventId =
   | 'serverUp' | 'serverDown' | 'driverJoin' | 'driverLeave' | 'sessionStart'
   | 'recordCombo' | 'recordGlobal' | 'recordSession'
   | 'championshipStarted' | 'championshipFinished'
-  | 'eventSoon' | 'eventStart';
+  | 'eventSoon' | 'eventStart' | 'signupNew';
 
 export interface DiscordEventDef {
   id: DiscordEventId;
@@ -70,6 +70,9 @@ const RAW_EVENTS: DiscordEventDef[] = [
   { id: 'championshipFinished', group: 'Campeonatos', label: 'Campeonato terminado', hint: 'Cuando un campeonato se da por terminado.', defaultEnabled: false, color: '#ff9800',
     placeholders: [{ name: 'campeonato', alias: 'championship', label: ['Campeonato', 'Championship'], sample: 'Copa Howler', hint: 'su nombre' }],
     defaultTitle: '🏁 Campeonato terminado: {campeonato}', defaultMessage: 'Ya puedes ver la clasificación final en la web.' },
+  { id: 'signupNew', group: 'Campeonatos', label: 'Nueva inscripción', hint: 'Cuando alguien se apunta a un campeonato con la inscripción pública (solo los que tienen el aviso de Discord activado en su inscripción).', defaultEnabled: true, color: '#2ecc71',
+    placeholders: [{ name: 'campeonato', alias: 'championship', label: ['Campeonato', 'Championship'], sample: 'Copa Howler', hint: 'su nombre' }, { name: 'piloto', alias: 'driver', label: ['Piloto', 'Driver'], sample: 'Ana', hint: 'quien se apunta' }, { name: 'pendientes', alias: 'pending', label: ['Pendientes', 'Pending'], sample: '3', hint: 'solicitudes por revisar' }],
+    defaultTitle: '📝 Nueva inscripción en {campeonato}', defaultMessage: '**{piloto}** quiere correr. Por revisar: {pendientes}.' },
 ];
 
 export const DISCORD_EVENTS: DiscordEventDef[] = RAW_EVENTS.map((e) => ({ ...e, placeholders: [...e.placeholders, ...SERVER_PLACEHOLDERS] }));

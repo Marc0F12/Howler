@@ -28,9 +28,19 @@ export interface WorldMapConfig {
   online: boolean;
   /** Ubicaciones manuales por circuito (`circuito|layout`). */
   manual: Record<string, { lat: number; lon: number }>;
+  /** Circuitos que no salen en el mapa (`circuito|layout`): inventados, de prueba… */
+  hidden: string[];
 }
 
-export interface WorldPlayedDto { track: string; layout: string; lat: number | null; lon: number | null; source: 'manual' | 'content' | null }
+export interface WorldPlayedDto {
+  track: string; layout: string; lat: number | null; lon: number | null; source: 'manual' | 'content' | null;
+  /** Oculto: no sale en el mapa público. */
+  hidden: boolean;
+  /** La ubicación a mano ya está escrita en el `ui_track.json` del circuito. */
+  inFile: boolean;
+  /** Hay un `ui_track.json` donde escribirla. */
+  canWrite: boolean;
+}
 export interface WorldMapAdminDto { online: boolean; played: WorldPlayedDto[] }
 
 export const worldKey = (track: string, layout: string): string => `${track}|${layout}`;

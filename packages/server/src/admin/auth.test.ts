@@ -40,6 +40,15 @@ describe('sesiones del panel', () => {
   });
 });
 
+describe('mapa del mundo y permisos', () => {
+  it('escribir en los archivos de un circuito solo se hace desde el PC; el resto del mapa, un admin remoto sí; moderador y lector no', () => {
+    expect(roleAllows('admin', 'POST', '/admin/api/world-map/write-file')).toBe(false);
+    expect(roleAllows('admin', 'PUT', '/admin/api/world-map')).toBe(true);
+    expect(roleAllows('moderator', 'PUT', '/admin/api/world-map')).toBe(false);
+    expect(roleAllows('viewer', 'GET', '/admin/api/world-map')).toBe(false);
+  });
+});
+
 describe('permisos por rol', () => {
   it('el moderador controla en directo pero no toca el servidor ni los ajustes', () => {
     expect(roleAllows('moderator', 'POST', '/admin/api/control/kick')).toBe(true);

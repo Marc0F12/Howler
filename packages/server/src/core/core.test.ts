@@ -162,6 +162,18 @@ describe('Tracker', () => {
     setClock(30_000);
     expect(tracker.status().acConnected).toBe(false);
   });
+
+  it('avisa si el plugin responde pero el servidor no manda nada por UDP (y no en los primeros segundos)', () => {
+    const { tracker, feed, setClock } = setup();
+    const hello = () => tracker.handlePlugin({ v: 1, t: 'hello' } as never);
+    setClock(1000); hello();
+    expect(tracker.udpMissing()).toBe(false); // recién arrancado
+    setClock(12_000); hello();
+    setClock(22_000); hello();
+    expect(tracker.udpMissing()).toBe(true);
+    feed({ kind: 'version', version: 4 }); // llegan datos
+    expect(tracker.udpMissing()).toBe(false);
+  });
 });
 
 import { parseSections, sectorBoundaries } from './track-sectors';

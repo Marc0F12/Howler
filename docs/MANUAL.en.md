@@ -65,6 +65,10 @@ AssettoServer (version 0.0.55-pre35) ships **inside the installer**: nothing to 
 
 ## See your first lap time
 
+> **Guide in the panel.** While you set up your first server, **First steps** shows at the top of the panel: the steps in order (server, track and cars, session, name, start, first lap and the website), which tick themselves off as you do them. **Do it now** takes you to the screen and highlights where to click. **Hide** folds it away and leaves a **First steps** button to open it again. **Skip** removes it completely (if you already know how to set up the server or don't want it); turn it back on in **System → General → First steps guide**.
+
+![First steps](manual/img/panel-primeros-pasos.png)
+
 1. In the panel, open **Server → Status and console** and click **Start**.
 2. Wait until the indicator at the top right turns green.
 3. Join the server with Assetto Corsa and drive one full lap.
@@ -154,7 +158,7 @@ The options are **CSP weather (WeatherFX)** (Auto = Pure or Sol is installed), *
 **Prepare** holds almost every session setting, one screen per task: **Cars and track**, **Session** (practice, qualifying, race, conditions, assists, tyres), **Weather**, **Checks** (password, automatic settings, `data.acd`) and **Server sheet**.
 
 - The most used ones (fuel, damage, wear, assists, tyres, race rules) are in view; the rest is folded under **Advanced**. There is a search box.
-- At the top there are **presets**: some built in and your own (**Save as preset…**). A preset stores the settings and the session plan, not the car list.
+- At the top there are **presets**: some built in and your own (**Save as preset…**). Your own preset stores the settings and the session plan and, if you tick them under **Also save**, the track, the car list (skin, fixed setup, ballast and restrictor) and the weather. When loading it you choose under **Also load** which parts to apply; track, cars and weather are written to the server preset right away. Reserved drivers per slot are not stored: the existing ones are kept. A scheduled event with one of your presets also applies those parts (except the track or cars the event itself changes).
 - To lock a car's setup (**fixed setup**), pick it in the car list: Howler lists the server's setups and the ones in your Documents.
 - Nothing is applied until you press **Save** (or **Save and restart**). Howler keeps a copy of the previous file (`.howler-prev`).
 
@@ -266,7 +270,17 @@ The public website shows them under **Championships**.
 3. With the championship **Active**, its web page shows a **Sign up** button. Each person sends their name and the link to their Steam profile.
 4. Requests arrive in the same card. **Approve** puts them in the championship (you pick team and car; Howler checks their public Steam profile at that moment) and **Reject** deletes their email and answers. **Download CSV** gives you the list.
 
-> **Tip.** Nobody gets in on their own: until you approve it, a request changes nothing. One address can send 5 requests per hour and one Steam profile only one. Rejected ones are deleted after 30 days.
+In the same card, **Review and notices**:
+
+- **Open championship**: requests are approved automatically. Howler checks the Steam profile in the background and enters the driver with the team and car they asked for (if they exist). If the profile can't be checked, the request stays pending.
+- **Moderators can approve and reject**: they do it from **Competition → Sign-ups** with their account, without seeing e-mails.
+- **Notify Discord**: each new request sends the **New sign-up** notice (turn it on in **Community and web → Discord** too).
+
+**Competition → Sign-ups** gathers the pending requests of every championship.
+
+![Sign-ups](manual/img/panel-inscripciones.png)
+
+> **Tip.** Without “Open championship” nobody gets in on their own: until you approve it, a request changes nothing. One address can send 5 requests per hour and one Steam profile only one. Rejected ones are deleted after 30 days.
 
 ## How to import stracker's history
 
@@ -310,7 +324,7 @@ To undo it, empty the field. AssettoServer plugins written in C# (the ones in th
 
 *To share times between two servers without a common database. 10 minutes.*
 
-1. On Howler A: **Settings → Connections → MultiHowler**. Fill in **Your website address** and click **Copy invitation**.
+1. On Howler A: **Community and web → MultiHowler**. Fill in **Your website address** and click **Copy invitation**.
 2. Send the invitation to the other person.
 3. On Howler B, paste the invitation into **Link with another Howler** and choose whether you want to receive, give or both.
 4. On A a request appears: **Approve** it with the permissions you want.
@@ -321,7 +335,18 @@ Data only flows from A to B if A gives **and** B receives. Each link shows when 
 
 > **Important.** It is enough for one of the two to be reachable from the internet, but both Howlers must be on to sync. Best is to have Howler start with Windows.
 
-Each link also has a **Share lap traces** switch (off by default; both sides must turn it on): with it, the comparer and the ghosts can use the best laps of the other server's drivers.
+## How to keep the website always on (viewer mode)
+
+*To keep your website up even when your PC is off. You need a machine that is always on: a VPS, a NAS, a Raspberry Pi or Docker.*
+
+1. Install Howler on that machine (see **How to use Howler on Linux**; on Docker just add `HOWLER_MODE: viewer` under `environment`).
+2. Turn on viewer mode in **System → General → Always-on website** and restart Howler. In that mode Howler doesn't listen to any AC server: it only serves the website.
+3. Open the website port on that machine (8420 by default).
+4. Link both Howlers with MultiHowler (previous section): your main Howler **gives** and the viewer **receives**.
+
+Your main Howler sends new laps every minute while it is on, and one last time when it shuts down. The viewer's website header says whose data it is and when it arrived. Live data (map and tower) only exists on your main Howler's website.
+
+Each MultiHowler link also has a **Share lap traces** switch (off by default; both sides must turn it on): with it, the comparer and the ghosts can use the best laps of the other server's drivers.
 
 ## How to change the website's look
 

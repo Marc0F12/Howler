@@ -6,6 +6,7 @@ import { AcspLink } from './acsp-link';
 import { PluginLink } from './plugin-link';
 import { loadConfig, saveConfig } from './config';
 import { applySmart } from './admin/smart-settings';
+import { fixPluginLink } from './admin/plugin-link-cfg';
 import { Bus } from './core/bus';
 import { startRecordAnnouncer } from './core/record-announcer';
 import { startDiscordNotifier } from './core/discord';
@@ -34,11 +35,16 @@ import { Scheduler } from './admin/scheduler';
 import { applyEventSetup } from './admin/event-setup';
 import { AuthService } from './admin/auth';
 import { readSessionPresets } from './admin/session-presets';
+import { applyPresetSetup, PRESET_PARTS } from './admin/preset-setup';
+import { startSignupAutoApprove } from './core/signup-auto';
+import { resolveSteamProfile } from './core/steam-profile';
 import { writeSessionPanel } from './admin/session-cfg';
 import { ServerProcess } from './admin/server-process';
 
 // La configuración se relee cuando el panel guarda un cambio; lo que ya está en marcha (puertos) necesita reiniciar Howler.
 let config = loadConfig();
+/** Modo espectador: solo la web con lo que llega por MultiHowler; no se escucha a ningún servidor de AC. */
+const viewer = config.mode === 'viewer';
 setServerLang(config.language);
 const sectorsCache = new Map<string, ReturnType<typeof sectorBoundaries>>();
 // Una restauración preparada desde el panel se aplica ahora, antes de abrir la base de datos.
@@ -84,6 +90,7 @@ repo.championships.setAutoPenalties(() => config.racePenalties);
 repo.championships.setSkinSource(createSkinSource(() => config.serverDir, () => config.server.preset, (id) => repo.driverSteamId(id)));
 const tracker = new Tracker({
   repo,
+  viewer,
   rulesFor,
   conditionsNow: () => readSessionConditions(config.serverDir, config.server.preset),
   bus,
@@ -113,7 +120,14 @@ const serverProcess = new ServerProcess({
   exe: config.server.exe,
   preset: config.server.preset,
   requestStop: () => commander.requestStop(),
-  beforeStart: () => { if (config.serverDir) applySmart(config.serverDir, config.server.preset, config.smartSettings); },
+  beforeStart: () => {
+    if (!config.serverDir) return;
+    applySmart(config.serverDir, config.server.preset, config.smartSettings);
+    // Content Manager puede vaciar estas claves al guardar el preset: sin ellas el servidor no le manda nada a Howler.
+    if (config.acsp.serverHost === '127.0.0.1' && fixPluginLink(config.serverDir, config.server.preset, config.acsp)) {
+      console.log('[howler] corregidos UDP_PLUGIN_ADDRESS / UDP_PLUGIN_LOCAL_PORT / EnableLegacyPluginInterface del preset (copia .howler-prev)');
+    }
+  },
 });
 serverProcess.on('state', () => bus.emit({ type: 'server' }));
 serverProcess.on('log', (l) => { if (debug) console.log('[servidor]', l); });
@@ -127,7 +141,12 @@ const scheduler = new Scheduler({
   dataDir: config.dataDir,
   presets: () => readSessionPresets(config.dataDir).presets,
   apply: (ev, p) => {
-    if (p) writeSessionPanel(config.serverDir, config.server.preset, { values: p.values, sessions: p.sessions });
+    if (p) {
+      writeSessionPanel(config.serverDir, config.server.preset, { values: p.values, sessions: p.sessions });
+      // El circuito y los coches propios del evento mandan sobre los del preset.
+      const r = applyPresetSetup(config.serverDir, config.server.preset, p.setup, PRESET_PARTS.filter((x) => !(x === 'track' && ev.track) && !(x === 'cars' && ev.entries.length > 0)));
+      for (const e of r.errors) console.warn(`[howler] evento «${ev.name}»: parte del preset sin aplicar: ${e}`);
+    }
     applyEventSetup(config.serverDir, config.server.preset, ev, (car) => contentReader().carSkins(car).map((s) => s.id));
   },
   notify: (kind, ev, minutes) => bus.emit({ type: 'schedule', kind, name: ev.name, minutes, track: ev.track?.track ?? '', layout: ev.track?.layout ?? '' }),
@@ -139,7 +158,7 @@ const scheduler = new Scheduler({
   say: async (m) => { await commander.exec(commands.say(m)); },
   log: (m) => console.log(m),
 });
-scheduler.start();
+if (!viewer) scheduler.start();
 const auth = new AuthService({ dataDir: config.dataDir, remoteEnabled: () => config.admin.remote.enabled });
 
 startDiscordNotifier({
@@ -147,10 +166,14 @@ startDiscordNotifier({
   online: () => tracker.status().online, session: () => tracker.status().session,
   scopes: (id) => repo.recordScopes.forLap(id),
   championship: (id) => { const c = repo.championships.get(id); return c ? { name: c.name, rounds: c.roundList.length } : null; },
+  signup: (id) => repo.signups.notice(id),
   carName: (id) => contentReader().carInfo(id)?.name ?? id,
   trackName: (t, l) => contentReader().trackInfo(t, l)?.name ?? t,
   server: () => ({ name: repo.multihowler.name, badge: repo.multihowler.badge }),
 });
+
+// «Campeonato abierto»: las inscripciones se aprueban solas, de una en una y fuera de la petición pública.
+startSignupAutoApprove({ bus, repo, resolve: resolveSteamProfile, onApproved: () => bus.emit({ type: 'results' }), log: (m) => console.log(m) });
 
 startRecordAnnouncer({
   bus, settings: () => config.recordAnnounce, scopes: (id) => repo.recordScopes.forLap(id),
@@ -160,8 +183,15 @@ startRecordAnnouncer({
 });
 
 const pluginLink = new PluginLink({ host: config.acsp.pluginHost, port: config.acsp.pluginPort }, (m) => tracker.handlePlugin(m));
-await link.start();
-await pluginLink.start();
+// Si otro programa (stracker, KissMyRank...) ya usa el puerto, Howler sigue funcionando y el panel lo explica.
+let acspBindError: string | null = null;
+if (!viewer) {
+  try { await link.start(); } catch (e) {
+    acspBindError = `${config.acsp.listenHost}:${config.acsp.listenPort} — ${e instanceof Error ? e.message : String(e)}`;
+    console.error(`[howler] no se pudo abrir el puerto UDP ${acspBindError}. Otro programa lo está usando: ciérralo o cambia acsp.listenPort y UDP_PLUGIN_ADDRESS.`);
+  }
+  await pluginLink.start();
+}
 tracker.sync();
 setInterval(() => tracker.tick(), 2000).unref();
 // El clima y las temperaturas cambian durante la sesión: se piden de nuevo cada 30 s para anotar el de cada vuelta.
@@ -188,7 +218,7 @@ const updateService = new UpdateService({
     },
 });
 const multihowler = new MultiHowler(repo.multihowler, { shared: repo.sharedChampionships, traces: repo.mhTraces, onLapsChanged: () => bus.emit({ type: 'results' }) });
-const app = await buildApp({ repo, tracker, bus, trackDirs: trackDirs(), contentDirs: contentDirs(), avatars, images, sounds, multihowler, getAppearance: () => config.appearance, getWorldMap: () => config.worldMap, rateLimit: config.http.rateLimit });
+const app = await buildApp({ repo, tracker, bus, trackDirs: trackDirs(), contentDirs: contentDirs(), avatars, images, sounds, multihowler, getAppearance: () => config.appearance, getWorldMap: () => config.worldMap, rateLimit: config.http.rateLimit, viewerInfo: viewer ? () => repo.multihowler.viewerInfo() : undefined });
 await app.listen({ host: config.http.host, port: config.http.port });
 
 // Panel de control: otra instancia que solo escucha en 127.0.0.1, así nadie fuera de este PC puede abrirlo.
@@ -209,6 +239,7 @@ const adminApp = await buildApp({
     },
     trackInContent: (t, l) => contentReader().trackInfo(t, l) != null,
     getConfig: () => config,
+    runningMode: config.mode,
     saveConfig: (patch) => { saveConfig(patch); config = loadConfig(); setServerLang(config.language); },
     repo,
     saveAppearance: (a) => { saveConfig({ appearance: a }, undefined, ['appearance']); config = loadConfig(); },
@@ -224,6 +255,8 @@ const adminApp = await buildApp({
     auth,
     online: () => tracker.status().online,
     pluginAlive: () => tracker.status().exactSectors,
+    udpMissing: () => tracker.udpMissing(),
+    acspBindError: () => acspBindError,
     allowedHosts: [`127.0.0.1:${adminPort}`, `localhost:${adminPort}`],
   },
 });
@@ -235,8 +268,11 @@ updateService.start();
 console.log(`[howler] web pública en http://localhost:${config.http.port}`);
 console.log(`[howler] panel de control ${config.admin.remote.enabled ? '(este PC y acceso remoto con cuenta)' : '(solo en este PC)'} en http://127.0.0.1:${adminPort}`);
 if (process.platform !== 'win32') console.log(`[howler] si Howler corre en otro equipo (un VPS), abre el panel con un túnel SSH: ssh -L ${adminPort}:127.0.0.1:${adminPort} usuario@servidor  y entra en http://127.0.0.1:${adminPort}`);
-console.log(`[howler] sectores exactos del plugin en udp://${config.acsp.pluginHost}:${config.acsp.pluginPort}`);
-console.log(`[howler] escuchando al servidor de AC en udp://${config.acsp.listenHost}:${config.acsp.listenPort}`);
+if (viewer) console.log('[howler] MODO ESPECTADOR: solo se sirve la web con lo que llega de los Howler vinculados (MultiHowler); no se escucha a ningún servidor de AC');
+else {
+  console.log(`[howler] sectores exactos del plugin en udp://${config.acsp.pluginHost}:${config.acsp.pluginPort}`);
+  console.log(`[howler] escuchando al servidor de AC en udp://${config.acsp.listenHost}:${config.acsp.listenPort}`);
+}
 
 /** Proceso de la ventana del panel (Edge en modo aplicación), para cerrarla cuando Howler se apaga por otro motivo (por ejemplo al actualizar). */
 let panelPid: number | undefined;
@@ -297,7 +333,7 @@ if (process.env.HOWLER_OPEN_PANEL === '1') {
 }
 
 // Arrancar el servidor de AC con Howler, si el usuario lo ha pedido en los ajustes.
-if (config.server.startWithHowler) {
+if (config.server.startWithHowler && !viewer) {
   const check = checkServerDir(config.serverDir, config.server.exe);
   if (check.ok) {
     try { serverProcess.start(); console.log('[howler] arrancando el servidor de AC…'); } catch (e) { console.warn('[howler] no se pudo arrancar el servidor:', (e as Error).message); }
@@ -319,8 +355,12 @@ const shutdown = async () => {
     }),
     new Promise((r) => setTimeout(r, 40_000)),
   ]);
-  link.stop();
-  pluginLink.stop();
+  // Antes de apagarse, un último intercambio con los Howler vinculados: así la web 24/7 (modo espectador) tiene las últimas vueltas.
+  await Promise.race([multihowler.syncAll().catch(() => undefined), new Promise((r) => setTimeout(r, 5000))]);
+  if (!viewer) {
+    link.stop();
+    pluginLink.stop();
+  }
   // La ventana del panel se cierra con Howler: si no, al actualizar queda una ventana vieja abierta junto a la nueva.
   if (panelPid && process.platform === 'win32') spawnSync('taskkill', ['/PID', String(panelPid), '/T', '/F'], { windowsHide: true, timeout: 5000 });
   // Nunca se queda colgado: si algo tarda en cerrar (una conexión abierta, etc.), a los 3 s se sale igualmente.

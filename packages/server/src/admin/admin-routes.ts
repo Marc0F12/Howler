@@ -2,7 +2,8 @@ import { openExternal } from '../core/open-url';
 import { execFile } from 'node:child_process';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
-import { type AppearanceConfig, sanitizeAppearance, type InstalledContentDto, type LapRulesConfig, type OnlineDriver } from '@howler/shared';
+import { type AdminStateDto, type AppearanceConfig, sanitizeAppearance, type InstalledContentDto, type LapRulesConfig, type OnlineDriver, type PluginLinkIssueDto } from '@howler/shared';
+import { checkPluginLink } from './plugin-link-cfg';
 import { type HowlerConfig } from '../config';
 import { resolveRules } from '../core/lap-rules';
 import type { Repository } from '../db/repository';
@@ -39,6 +40,8 @@ export interface AdminDeps {
   getConfig: () => HowlerConfig;
   /** Guarda un cambio parcial en howler.config.json y devuelve la configuración resultante. */
   saveConfig: (patch: Record<string, unknown>) => void;
+  /** Modo con el que arrancó Howler (el de la configuración puede haber cambiado y vale al reiniciar). */
+  runningMode?: 'full' | 'viewer';
   /** Guarda la disposición de la web (ya limpios). */
   saveAppearance: (a: AppearanceConfig) => void;
   process: ServerProcess;
@@ -51,6 +54,10 @@ export interface AdminDeps {
   online: () => OnlineDriver[];
   /** ¿Está activo el plugin de Howler? */
   pluginAlive: () => boolean;
+  /** El plugin responde pero el servidor no manda datos por la interfaz UDP de plugins (ver `Tracker.udpMissing`). */
+  udpMissing?: () => boolean;
+  /** Error al abrir el puerto UDP donde Howler escucha al servidor (null = abierto). */
+  acspBindError?: () => string | null;
   /** ¿Hay un servidor de AC en marcha que NO ha arrancado Howler? (por ejemplo desde Content Manager) */
   externalServerRunning?: () => Promise<boolean>;
   /** Base de datos: para revisar vueltas y recalcular su validez. */
@@ -58,7 +65,7 @@ export interface AdminDeps {
   /** Guarda las reglas de vuelta válida (sustituye la sección entera) y las deja en vigor. */
   saveLapRules: (cfg: LapRulesConfig) => void;
   /** Guarda los ajustes del mapa del mundo (sustituye la sección entera). */
-  saveWorldMap: (cfg: { online: boolean; manual: Record<string, { lat: number; lon: number }> }) => void;
+  saveWorldMap: (cfg: { online: boolean; manual: Record<string, { lat: number; lon: number }>; hidden: string[] }) => void;
   /** Avisa a la web de que han cambiado vueltas (para que recargue tiempos y clasificaciones). */
   onLapsChanged: () => void;
   /** Coches y circuitos instalados en AC (para el selector de carreras). */
@@ -209,6 +216,23 @@ export function registerAdminRoutes(app: FastifyInstance, d: AdminDeps) {
     return { ok: true };
   });
 
+  // Modo espectador o normal: se guarda y vale al reiniciar Howler (los puertos UDP se abren al arrancar). Solo desde el PC.
+  app.post('/admin/api/settings/mode', kit.guard(async (req, reply) => {
+    const b = kit.body(z.object({ mode: z.enum(['full', 'viewer']) }), req);
+    if (process.env.HOWLER_MODE === 'viewer' || process.env.HOWLER_MODE === 'full') return kit.fail(reply, new Error('El modo lo fija la variable HOWLER_MODE (por ejemplo en docker-compose.yml): cámbialo allí.'), 409);
+    d.saveConfig({ mode: b.mode });
+    return reply.send({ ok: true, mode: b.mode, restartNeeded: true });
+  }));
+
+  const udpLink = (): AdminStateDto['udpLink'] => {
+    const missing = d.udpMissing?.() ?? false;
+    const bindError = d.acspBindError?.() ?? null;
+    if (!missing && !bindError) return null;
+    const c = d.getConfig();
+    let issues: PluginLinkIssueDto[] = [];
+    try { issues = checkPluginLink(c.serverDir, c.server.preset, c.acsp); } catch { /* carpeta o preset no válidos: ya lo avisa check() */ }
+    return { missing, bindError, issues };
+  };
   app.get('/admin/api/state', async () => {
     const c = d.getConfig();
     const snap = d.process.snapshot();
@@ -217,9 +241,13 @@ export function registerAdminRoutes(app: FastifyInstance, d: AdminDeps) {
       // Fuera de Howler: el proceso se ve en el sistema, o el plugin sigue mandando señales de vida (sirve aunque el .exe se llame distinto)
       externalServerRunning: snap.state === 'stopped' ? d.pluginAlive() || await (d.externalServerRunning ?? defaultExternalServerRunning)() : false,
       pluginAlive: d.pluginAlive(),
+      udpLink: udpLink(),
       check: check(),
       online: d.online(),
       settings: {
+        mode: d.runningMode ?? c.mode,
+        modeNext: c.mode,
+        modeFromEnv: process.env.HOWLER_MODE === 'viewer' || process.env.HOWLER_MODE === 'full',
         serverDir: c.serverDir,
         http: { port: c.http.port },
         admin: { port: c.admin.port },

@@ -4,7 +4,7 @@ import {
   type SessionId, type SessionPanelDto, type SessionPlan, type SessionsPlan, type SettingGroup, type SettingSpec, type SettingValue,
 } from '@howler/shared';
 import { getLang, t, tm } from '../i18n';
-import { adminApi, type SessionPresetsDto } from './adminApi';
+import { adminApi, type PresetPart, type PresetSetupDto, type SessionPresetsDto } from './adminApi';
 import { ConfirmButton, Notice, useNotice } from './ui';
 import { summarize } from './session-summary';
 import { Icon } from '../components/Icon';
@@ -105,6 +105,33 @@ function SessionRow({ id, plan, onChange }: { id: SessionId; plan: SessionPlan; 
   );
 }
 
+const PART_LIST: PresetPart[] = ['track', 'cars', 'weather'];
+const PART_LABEL: Record<PresetPart, string> = { track: t('Circuito'), cars: t('Coches y setups'), weather: t('Clima') };
+
+/** Casillas de las partes de un preset (circuito, coches, clima); con `setup` dice qué lleva cada una. */
+function PartChecks({ label: text, parts, value, onChange, setup }: {
+  label: string; parts: PresetPart[]; value: PresetPart[]; onChange: (v: PresetPart[]) => void; setup?: PresetSetupDto;
+}) {
+  const detail = (p: PresetPart) => {
+    if (!setup) return '';
+    if (p === 'track' && setup.track) return ` (${setup.track.track}${setup.track.layout ? ' / ' + setup.track.layout : ''})`;
+    if (p === 'cars' && setup.cars) return ` (${t('{n} plazas', { n: setup.cars.length })})`;
+    if (p === 'weather' && setup.weather) return ` (${setup.weather.fx ? 'WeatherFX' : t('clásico')})`;
+    return '';
+  };
+  return (
+    <span className="sp-inline" role="group" aria-label={text}>
+      <span className="sp-unit">{text}</span>
+      {parts.map((p) => (
+        <label key={p} className="sp-inline">
+          <input type="checkbox" checked={value.includes(p)} onChange={(e) => onChange(e.target.checked ? [...value, p] : value.filter((x) => x !== p))} />
+          {PART_LABEL[p]}{detail(p)}
+        </label>
+      ))}
+    </span>
+  );
+}
+
 /**
  * Panel de sesión completo: franja resumen, tarjetas grandes con lo importante, el resto plegado y un buscador.
  * El servidor lee estos valores al arrancar: «Guardar y reiniciar» los aplica avisando a los jugadores.
@@ -119,6 +146,9 @@ export function SessionPanel({ running, preset }: { running: boolean; preset: st
   const [own, setOwn] = useState<SessionPresetsDto['presets']>([]);
   const [pick, setPick] = useState('');
   const [naming, setNaming] = useState<string | null>(null);
+  // Qué partes además de los ajustes se guardan en un preset nuevo y cuáles se aplican al cargar uno propio.
+  const [include, setInclude] = useState<PresetPart[]>(['track', 'cars', 'weather']);
+  const [loadParts, setLoadParts] = useState<PresetPart[]>(['track', 'cars', 'weather']);
 
   useEffect(() => { adminApi.sessionPresets().then((r) => setOwn(r.presets), () => setOwn([])); }, []);
 
@@ -167,15 +197,30 @@ export function SessionPanel({ running, preset }: { running: boolean; preset: st
           const builtin = SESSION_PRESETS.find((p) => p.id === pick);
           const mine = own.find((p) => p.id === pick);
           if (builtin) setValues((c) => ({ ...c, ...builtin.values }));
-          else if (mine) { setValues((c) => ({ ...c, ...mine.values })); setSessions(mine.sessions); }
+          else if (mine) {
+            setValues((c) => ({ ...c, ...mine.values })); setSessions(mine.sessions);
+            const parts = loadParts.filter((x) => mine.setup?.[x]);
+            if (parts.length > 0) void run(async () => {
+              const r = await adminApi.applySessionPreset(mine.id, parts);
+              if (r.errors.length > 0) return { ok: false, reply: r.errors.map((e) => tm(e)).join(' ') };
+              return { ok: true, reply: t('Circuito, coches o clima ya escritos en el preset del servidor. Guarda los ajustes y reinicia para aplicarlo todo.') };
+            }, t('Preset cargado'));
+          }
         }}>{t('Cargar')}</button>
+        {(() => {
+          const mine = own.find((p) => p.id === pick);
+          const parts = PART_LIST.filter((x) => mine?.setup?.[x]);
+          if (!mine || parts.length === 0) return null;
+          return <PartChecks label={t('Cargar también:')} parts={parts} value={loadParts} onChange={setLoadParts} setup={mine.setup} />;
+        })()}
         {own.some((p) => p.id === pick) && <ConfirmButton label={t('Borrar')} danger onConfirm={() => run(async () => { setOwn((await adminApi.deleteSessionPreset(pick)).presets); setPick(''); return { ok: true }; }, t('Preset borrado'))} />}
         {naming === null
           ? <button type="button" className="btn small" onClick={() => setNaming('')}>{t('Guardar como preset…')}</button>
           : (
             <span className="sp-inline">
               <input type="text" value={naming} maxLength={40} autoFocus placeholder={t('Nombre del preset')} aria-label={t('Nombre del preset')} onChange={(e) => setNaming(e.target.value)} />
-              <button type="button" className="btn small primary" disabled={naming.trim() === ''} onClick={() => run(async () => { setOwn((await adminApi.saveSessionPreset({ name: naming, values, sessions })).presets); setNaming(null); return { ok: true }; }, t('Preset guardado'))}>{t('Guardar')}</button>
+              <PartChecks label={t('Guardar también:')} parts={PART_LIST} value={include} onChange={setInclude} />
+              <button type="button" className="btn small primary" disabled={naming.trim() === ''} onClick={() => run(async () => { setOwn((await adminApi.saveSessionPreset({ name: naming, values, sessions, include })).presets); setNaming(null); return { ok: true }; }, t('Preset guardado'))}>{t('Guardar')}</button>
               <button type="button" className="btn small" onClick={() => setNaming(null)}>{t('Cancelar')}</button>
             </span>
           )}
@@ -192,7 +237,7 @@ export function SessionPanel({ running, preset }: { running: boolean; preset: st
         </div>
       ) : (
         <>
-          <div className="sp-block sp-sessions">
+          <div className="sp-block sp-sessions" data-guide="sessions">
             <h4><Icon name="sessions" size={22} />{t('Sesiones')}</h4>
             <p className="sp-help">{t('Qué sesiones hay y cuánto dura cada una. Se repiten en bucle si el modo bucle está activo.')}</p>
             {SESSION_IDS.map((id) => <SessionRow key={id} id={id} plan={sessions[id]} onChange={(p) => setSessions((c) => ({ ...c!, [id]: p }))} />)}

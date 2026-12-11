@@ -19,6 +19,14 @@ export interface OnlineDriver {
   car: string;
 }
 
+/** Modo espectador: de dónde salen los datos y cuándo llegaron por última vez. */
+export interface ViewerInfoDto {
+  /** Nombres de los Howler de los que recibe datos. */
+  from: string[];
+  /** Última sincronización con cualquiera de ellos (ISO), o null si nunca. */
+  lastSyncAt: string | null;
+}
+
 export interface StatusDto {
   /** true si llegaron paquetes del servidor de AC hace poco. */
   acConnected: boolean;
@@ -26,6 +34,8 @@ export interface StatusDto {
   exactSectors: boolean;
   session: SessionSummary | null;
   online: OnlineDriver[];
+  /** Solo en modo espectador (web 24/7 sin servidor de AC). */
+  viewer?: ViewerInfoDto;
 }
 
 export interface ComboDto {
@@ -112,6 +122,8 @@ export type LiveEvent =
   | { type: 'championship'; kind: 'started' | 'finished'; id: number }
   /** Un evento programado se acerca (`soon`, con los minutos que faltan) o empieza (`start`). */
   | { type: 'schedule'; kind: 'soon' | 'start'; name: string; minutes: number; track: string; layout: string }
+  /** Llegó una solicitud de inscripción a un campeonato (solo el id: el nombre no sale por la web pública). */
+  | { type: 'signup'; id: number }
   /** Vuelta nueva: lleva su combinación para que cada tabla solo recargue si le afecta. */
   | { type: 'lap'; lapId: number; valid: boolean; sessionId: number; driverId: number; track: string; layout: string; car: string };
 
@@ -167,6 +179,12 @@ export interface ServerDirCheckDto {
 }
 
 export interface AdminSettingsDto {
+  /** Modo con el que está funcionando ahora: `viewer` = modo espectador (solo web, sin servidor de AC). */
+  mode: 'full' | 'viewer';
+  /** Modo guardado, que valdrá al reiniciar Howler (puede ser distinto de `mode`). */
+  modeNext: 'full' | 'viewer';
+  /** El modo lo fija la variable HOWLER_MODE (Docker): cambiarlo en el panel no sirve. */
+  modeFromEnv: boolean;
   serverDir: string;
   http: { port: number };
   admin: { port: number };
@@ -188,6 +206,14 @@ export interface ServerDiagnosisDto {
   fix: 'allow-track-params' | 'allow-car-checksums' | null;
 }
 
+/** Clave del preset que impide que el servidor mande datos a Howler (ver `plugin-link-cfg.ts`). */
+export interface PluginLinkIssueDto {
+  file: 'server_cfg.ini' | 'extra_cfg.yml';
+  key: 'UDP_PLUGIN_ADDRESS' | 'UDP_PLUGIN_LOCAL_PORT' | 'EnableLegacyPluginInterface';
+  current: string | null;
+  expected: string;
+}
+
 export interface AdminStateDto {
   server: {
     state: ServerState;
@@ -200,6 +226,11 @@ export interface AdminStateDto {
   /** Hay un servidor de AC en marcha que no ha arrancado Howler (p. ej. desde Content Manager). */
   externalServerRunning: boolean;
   pluginAlive: boolean;
+  /**
+   * Fallo de la interfaz UDP de plugins: el plugin responde pero el servidor no le manda datos a Howler (null = todo bien).
+   * `issues` = lo que Howler ve mal en el preset en uso; `bindError` = Howler no pudo abrir su puerto (otro programa lo usa).
+   */
+  udpLink: { missing: boolean; bindError: string | null; issues: PluginLinkIssueDto[] } | null;
   check: ServerDirCheckDto;
   online: OnlineDriver[];
   settings: AdminSettingsDto;

@@ -14,9 +14,15 @@ export interface SignupSettings {
   questions: string[];
   /** Texto que se enseña encima del formulario (normas, qué pasa después…). */
   info: string;
+  /** Avisar por Discord de cada solicitud nueva (sin correo ni respuestas). */
+  notifyDiscord: boolean;
+  /** Campeonato abierto: cada solicitud se aprueba sola (Howler comprueba el perfil de Steam en segundo plano). */
+  autoApprove: boolean;
+  /** Las cuentas de moderador pueden aprobar y rechazar (sin ver los correos). */
+  moderatorsApprove: boolean;
 }
 
-export const DEFAULT_SIGNUP_SETTINGS: SignupSettings = { enabled: false, askEmail: false, askTeam: false, askCar: false, questions: [], info: '' };
+export const DEFAULT_SIGNUP_SETTINGS: SignupSettings = { enabled: false, askEmail: false, askTeam: false, askCar: false, questions: [], info: '', notifyDiscord: false, autoApprove: false, moderatorsApprove: false };
 
 const oneLine = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, max) : '');
 
@@ -26,6 +32,7 @@ export function cleanSignupSettings(raw: unknown): SignupSettings {
   const questions = Array.isArray(r.questions) ? r.questions.map((q) => oneLine(q, 120)).filter(Boolean).slice(0, SIGNUP_MAX_QUESTIONS) : [];
   return {
     enabled: r.enabled === true, askEmail: r.askEmail === true, askTeam: r.askTeam === true, askCar: r.askCar === true,
+    notifyDiscord: r.notifyDiscord === true, autoApprove: r.autoApprove === true, moderatorsApprove: r.moderatorsApprove === true,
     questions, info: typeof r.info === 'string' ? r.info.replace(/\r\n/g, '\n').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim().slice(0, 800) : '',
   };
 }
@@ -66,6 +73,11 @@ export interface SignupRequestDto {
   status: SignupStatus;
   createdAt: string;
   driverId: number | null;
+}
+
+/** Solicitudes pendientes de todos los campeonatos (pestaña «Inscripciones» del panel). */
+export interface SignupQueueDto {
+  championships: { id: number; name: string; teams: { id: number; name: string }[]; cars: string[]; autoApprove: boolean; requests: SignupRequestDto[] }[];
 }
 
 export interface SignupStateDto {

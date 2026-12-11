@@ -54,6 +54,11 @@ export const recordAnnounceSchema = z.object({
 });
 
 export const schema = z.object({
+  /**
+   * `full` = lo normal (escucha al servidor de AC). `viewer` = modo espectador: solo sirve la web con lo que recibe de otros Howler por
+   * MultiHowler (para tener la web siempre encendida en un VPS, NAS o Docker sin el Howler principal). `HOWLER_MODE` lo sobrescribe.
+   */
+  mode: z.enum(['full', 'viewer']).default('full'),
   /** Idioma de los mensajes que genera Howler (chat del servidor, Discord...): 'es' o 'en'. */
   language: z.enum(['es', 'en']).default('es'),
   /** Avisos de versión nueva (Releases de GitHub). `dismissed` = la versión a la que se dijo «ahora no». */
@@ -151,6 +156,7 @@ export const schema = z.object({
   worldMap: z.object({
     online: z.boolean().default(false),
     manual: z.record(z.string().max(220), z.object({ lat: z.number().min(-90).max(90), lon: z.number().min(-180).max(180) })).default({}),
+    hidden: z.array(z.string().max(220)).max(1000).default([]),
   }).default({}),
   discord: discordSchema.default({}),
   recordAnnounce: recordAnnounceSchema.default({}),
@@ -171,7 +177,8 @@ export function loadConfig(): HowlerConfig {
   // Notepad y otros editores añaden una marca al principio (BOM): se ignora para que el JSON siga siendo válido.
   const raw = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, '')) : {};
   const cfg = schema.parse(raw);
-  return { ...cfg, dataDir: resolve(ROOT, cfg.dataDir) };
+  const mode = process.env.HOWLER_MODE === 'viewer' || process.env.HOWLER_MODE === 'full' ? process.env.HOWLER_MODE : cfg.mode;
+  return { ...cfg, mode, dataDir: resolve(ROOT, cfg.dataDir) };
 }
 
 export function configPath(): string {

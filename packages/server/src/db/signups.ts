@@ -67,6 +67,38 @@ export class Signups {
     return (this.db.prepare("SELECT * FROM championship_signups WHERE championship_id = ? ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END, id DESC").all(cid) as Row[]).map((r) => this.toDto(r));
   }
 
+  /** Para el aviso de Discord: la última solicitud, si el campeonato tiene el aviso activado. */
+  notice(cid: number): { championship: string; name: string; pending: number } | null {
+    const c = this.db.prepare('SELECT name FROM championships WHERE id = ?').get(cid) as Row | undefined;
+    if (!c || !this.settings(cid).notifyDiscord) return null;
+    const last = this.db.prepare('SELECT name FROM championship_signups WHERE championship_id = ? ORDER BY id DESC LIMIT 1').get(cid) as Row | undefined;
+    return last ? { championship: c.name as string, name: last.name as string, pending: this.pendingCount(cid) } : null;
+  }
+
+  /** Solicitudes pendientes de los campeonatos activos con «campeonato abierto» (para aprobarlas solas). */
+  autoPending(): { cid: number; sid: number; steam: string; name: string; team: string; car: string }[] {
+    const out: { cid: number; sid: number; steam: string; name: string; team: string; car: string }[] = [];
+    for (const c of this.db.prepare("SELECT id FROM championships WHERE origin IS NULL AND status = 'active'").all() as Row[]) {
+      if (!this.settings(c.id).autoApprove) continue;
+      for (const r of this.db.prepare("SELECT id, steam, name, team, car FROM championship_signups WHERE championship_id = ? AND status = 'pending' ORDER BY id").all(c.id) as Row[]) {
+        out.push({ cid: c.id, sid: r.id, steam: r.steam, name: r.name, team: r.team, car: r.car });
+      }
+    }
+    return out;
+  }
+
+  /** Equipos del campeonato (id y nombre), sin calcular nada más. */
+  teams(cid: number): { id: number; name: string }[] {
+    return (this.db.prepare('SELECT id, name FROM championship_teams WHERE championship_id = ? ORDER BY id').all(cid) as Row[]).map((t) => ({ id: t.id as number, name: t.name as string }));
+  }
+
+  /** Id del equipo del campeonato con ese nombre (sin distinguir mayúsculas), o null. */
+  teamByName(cid: number, name: string): number | null {
+    if (!name.trim()) return null;
+    const r = this.db.prepare('SELECT id FROM championship_teams WHERE championship_id = ? AND lower(trim(name)) = lower(trim(?))').get(cid, name) as Row | undefined;
+    return r ? (r.id as number) : null;
+  }
+
   pendingCount(cid: number): number {
     return (this.db.prepare("SELECT COUNT(*) AS n FROM championship_signups WHERE championship_id = ? AND status = 'pending'").get(cid) as Row).n as number;
   }

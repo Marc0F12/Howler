@@ -10,6 +10,7 @@ services:
     environment:
       HOWLER_ADMIN_USER: admin
       HOWLER_ADMIN_PASSWORD: cambia-esta-contraseña   # mínimo 10 caracteres; cámbiala
+      # HOWLER_MODE: viewer                          # modo espectador: solo la web 24/7 con lo que manda tu Howler principal por MultiHowler
     ports:
       - "8420:8420"                # web pública
       - "127.0.0.1:8421:8421"      # panel (solo desde este equipo; para verlo desde fuera, túnel SSH)

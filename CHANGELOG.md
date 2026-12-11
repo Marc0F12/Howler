@@ -2,6 +2,46 @@
 
 Cada versión agrupa sus cambios en **Novedades**, **Mejoras**, **Arreglos** y **Diseño**, con una línea por cambio. El texto de cada versión es el que sale en el aviso de actualización del panel.
 
+## 0.1.7
+
+<!-- lang:es -->
+### Novedades
+- Primeros pasos: una guía arriba del panel con lo que falta para montar tu primer servidor; cada paso se marca solo y te lleva a donde tocar.
+- Web siempre encendida (modo espectador): un Howler en un VPS, NAS o Docker enseña tu web aunque apagues el PC, con los datos que le manda tu Howler por MultiHowler.
+- Los presets de sesión guardan también el circuito, los coches (skin, setup, lastre y restrictor) y el clima, y eliges qué cargar.
+- Inscripción: campeonato abierto (las solicitudes se aprueban solas), moderadores que pueden aprobar y aviso por Discord de cada solicitud.
+- Nueva pestaña Competición → Inscripciones con las solicitudes de todos los campeonatos.
+- Mapa del mundo: ocultar circuitos y guardar su ubicación en los archivos del circuito.
+
+### Mejoras
+- La web aguanta muchos visitantes a la vez: tablas, fichas, listados y rankings responden en milisegundos aunque haya cientos de miles de vueltas.
+- Al apagarse, Howler manda las últimas vueltas a los Howler vinculados.
+- Guía de Linux paso a paso con soluciones a los errores.
+
+### Arreglos
+- Mapa del mundo: ya no salen líneas que cruzan el mapa en los países que atraviesan el meridiano 180.
+- Escribir la ubicación en el circuito solo se puede hacer desde el PC de Howler.
+- Servidor en marcha pero la web en «Esperando al servidor de AC»: Howler corrige solo la interfaz UDP del preset al arrancar el servidor, y si el servidor no le manda datos el panel dice qué está mal y lo arregla con un clic. Si otro programa ocupa su puerto, Howler ya no se cierra: lo explica.
+
+<!-- lang:en -->
+### New
+- First steps: a guide at the top of the panel with what is left to set up your first server; each step ticks itself off and takes you to the right place.
+- Always-on website (viewer mode): a Howler on a VPS, NAS or Docker shows your website even with your PC off, using the data your Howler sends it through MultiHowler.
+- Session presets also store the track, the cars (skin, setup, ballast and restrictor) and the weather, and you choose what to load.
+- Sign-up: open championships (requests are approved automatically), moderators who can approve, and a Discord notice for each request.
+- New Competition → Sign-ups tab with the requests of every championship.
+- World map: hide tracks and save their location in the track's files.
+
+### Improved
+- The website copes with many visitors at once: tables, profiles, lists and rankings answer in milliseconds even with hundreds of thousands of laps.
+- When shutting down, Howler sends its latest laps to linked Howlers.
+- Step-by-step Linux guide with fixes for common errors.
+
+### Fixed
+- World map: no more lines across the map for countries that cross the 180th meridian.
+- Writing the location into a track can only be done from Howler's own PC.
+- Server running but the website stuck on “Waiting for the AC server”: Howler now fixes the preset's UDP plugin settings itself when it starts the server, and if the server sends no data the panel says what is wrong and fixes it in one click. If another program holds its port, Howler no longer closes: it explains why.
+
 ## 0.1.6
 
 <!-- lang:es -->

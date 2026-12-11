@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import fastifyStatic from '@fastify/static';
 import Fastify from 'fastify';
 import { z } from 'zod';
-import { cleanTrackId, DEFAULT_SOUND, sanitizeAppearance, worldKey, type PositionsDto, type ReplayDto, type WorldMapConfig, type WorldMapDto, type WorldPinDto } from '@howler/shared';
+import { cleanTrackId, DEFAULT_SOUND, sanitizeAppearance, worldKey, type PositionsDto, type ReplayDto, type StatusDto, type ViewerInfoDto, type WorldMapConfig, type WorldMapDto, type WorldPinDto } from '@howler/shared';
 import type { FastifyReply } from 'fastify';
 import type { Bus } from '../core/bus';
 import { registerMultiHowlerPublic } from './multihowler-routes';
@@ -20,6 +20,7 @@ import { hasAlpha, imageFileOf, type ImageStore } from '../core/championship-ima
 import type { SoundStore } from '../core/sounds';
 import type { Repository } from '../db/repository';
 import { ROOT } from '../config';
+import { createMemo } from '../core/memo';
 
 const recordsQuery = z.object({
   track: z.string().min(1),
@@ -47,9 +48,15 @@ export function driverKm(combos: { track: string; layout: string; laps: number }
   return known ? Math.round(km * 10) / 10 : null;
 }
 
-export async function buildApp(deps: { repo: Repository; tracker: Tracker; bus: Bus; trackDirs?: string[]; contentDirs?: string[]; avatars?: AvatarService; images?: ImageStore; sounds?: SoundStore; admin?: AdminDeps; multihowler?: MultiHowler; getAppearance?: () => unknown; getWorldMap?: () => WorldMapConfig; rateLimit?: RateLimitConfig }) {
+export async function buildApp(deps: { repo: Repository; tracker: Tracker; bus: Bus; trackDirs?: string[]; contentDirs?: string[]; avatars?: AvatarService; images?: ImageStore; sounds?: SoundStore; admin?: AdminDeps; multihowler?: MultiHowler; getAppearance?: () => unknown; getWorldMap?: () => WorldMapConfig; rateLimit?: RateLimitConfig; viewerInfo?: () => ViewerInfoDto | null }) {
   const trackDirs = deps.trackDirs ?? [];
   const content = createContentReader(deps.contentDirs ?? []);
+  // Consultas pesadas y públicas (rankings, mapa): con 200.000 vueltas tardan ~0,6-0,9 s, así que se guardan hasta que haya una vuelta nueva
+  const memo = createMemo(deps.bus);
+  // Resultados grandes (tabla de tiempos de un circuito, ficha de piloto: cientos de KB): menos entradas para no llenar la memoria.
+  const memoBig = createMemo(deps.bus, 30_000, Date.now, 40);
+  // Rankings y mapa del mundo (~1 s con 200.000 vueltas): se renuevan como mucho cada minuto, no con cada vuelta.
+  const memoSlow = createMemo(deps.bus, 60_000, Date.now, 200, false);
   // forceCloseConnections: al cerrar, se cortan también las conexiones largas (los datos en directo de la web); si no, Howler se quedaba
   // esperando a que el navegador las cerrara y el programa seguía vivo a medias después de cerrar la ventana.
   const app = Fastify({ logger: false, forceCloseConnections: true });
@@ -70,9 +77,11 @@ export async function buildApp(deps: { repo: Repository; tracker: Tracker; bus: 
   // Disposición de la web (solo lectura; se cambian desde el panel).
   // Mapa del mundo: circuitos jugados con su ubicación (a mano, o la de su ui_track.json) y sus 3 mejores tiempos. Sin ubicación no salen.
   app.get('/api/world', async (_req, reply): Promise<WorldMapDto> => {
-    const cfg = deps.getWorldMap?.() ?? { online: false, manual: {} };
+    const cfg = deps.getWorldMap?.() ?? { online: false, manual: {}, hidden: [] };
+    const hidden = new Set(cfg.hidden);
     const pins: WorldPinDto[] = [];
-    for (const b of deps.repo.profiles.worldBoard()) {
+    for (const b of memoSlow('worldBoard', () => deps.repo.profiles.worldBoard())) {
+      if (hidden.has(worldKey(b.track, b.layout))) continue;
       const manual = cfg.manual[worldKey(b.track, b.layout)];
       const geo = manual ?? content.trackCard(b.track, b.layout)?.geo;
       if (geo) pins.push({ ...b, lat: geo.lat, lon: geo.lon, manual: !!manual });
@@ -81,44 +90,51 @@ export async function buildApp(deps: { repo: Repository; tracker: Tracker; bus: 
     return { online: cfg.online, pins };
   });
   app.get('/api/appearance', async (_req, reply) => reply.header('Cache-Control', 'no-cache').send(sanitizeAppearance(deps.getAppearance?.())));
-  app.get('/api/status', async () => deps.tracker.status());
+  app.get('/api/status', async (): Promise<StatusDto> => {
+    const viewer = deps.viewerInfo?.() ?? null;
+    return viewer ? { ...deps.tracker.status(), viewer } : deps.tracker.status();
+  });
   const serverQuery = z.object({ server: z.string().max(40).optional() });
   const serverOf = (req: { query: unknown }) => deps.repo.multihowler.serverFilter(serverQuery.parse(req.query).server);
-  app.get('/api/servers', async () => deps.repo.multihowler.servers());
-  app.get('/api/combos', async (req) => deps.repo.combos(serverOf(req)));
-  app.get('/api/records/latest', async (req) => deps.repo.recentRecords(recentQuery.parse(req.query).limit));
+  app.get('/api/servers', async () => memo('servers', () => deps.repo.multihowler.servers()));
+  app.get('/api/combos', async (req) => { const f = serverOf(req); return memo(`combos|${JSON.stringify(f)}`, () => deps.repo.combos(f)); });
+  app.get('/api/records/latest', async (req) => { const n = recentQuery.parse(req.query).limit; return memo(`latest|${n}`, () => deps.repo.recentRecords(n)); });
   app.get('/api/timing', async () => deps.tracker.timing());
   app.get('/api/records', async (req) => {
     const q = recordsQuery.parse(req.query);
-    return deps.repo.records(q.track, q.layout, q.car, serverOf(req));
+    const f = serverOf(req);
+    return memoBig(`records|${JSON.stringify([q.track, q.layout, q.car, f])}`, () => deps.repo.records(q.track, q.layout, q.car, f));
   });
   // Fichas de piloto, circuito y coche y sus listados. Los pilotos van siempre por su id interno.
   const idParam = z.object({ id: z.coerce.number().int().positive() });
   const notFound = (reply: import('fastify').FastifyReply) => reply.code(404).send({ error: 'No existe' });
-  app.get('/api/drivers', async () => deps.repo.profiles.driverList());
+  app.get('/api/drivers', async () => memo('drivers', () => deps.repo.profiles.driverList()));
   app.get('/api/rankings', async (req) => {
     const q = z.object({ track: z.string().max(120).optional(), layout: z.string().max(120).optional(), days: z.coerce.number().int().min(1).max(3660).optional(), top: z.coerce.number().int().min(1).max(50).optional() }).parse(req.query);
-    return deps.repo.profiles.rankings({ track: q.track, layout: q.layout, top: q.top, since: q.days ? new Date(Date.now() - q.days * 86_400_000).toISOString() : undefined });
+    return memoSlow(`rankings|${q.track ?? ''}|${q.layout ?? ''}|${q.days ?? ''}|${q.top ?? ''}`, () => deps.repo.profiles.rankings({ track: q.track, layout: q.layout, top: q.top, since: q.days ? new Date(Date.now() - q.days * 86_400_000).toISOString() : undefined }));
   });
   app.get('/api/drivers/:id', async (req, reply) => {
-    const p = deps.repo.profiles.driverProfile(idParam.parse(req.params).id);
-    if (!p) return notFound(reply);
-    return { ...p, km: driverKm(p.combos, (track, layout) => content.trackMeta(track, layout).lengthKm) };
+    const id = idParam.parse(req.params).id;
+    const p = memoBig(`driver|${id}`, () => {
+      const x = deps.repo.profiles.driverProfile(id);
+      return x ? { ...x, km: driverKm(x.combos, (track, layout) => content.trackMeta(track, layout).lengthKm) } : null;
+    });
+    return p ?? notFound(reply);
   });
   app.get('/api/drivers/:id/avatar', async (req, reply) => {
     const { id } = idParam.parse(req.params);
     const path = (await deps.avatars?.get(id, deps.repo.driverSteamId(id))) ?? null;
     return sendImage(req, reply, path, 'image/jpeg');
   });
-  app.get('/api/tracks', async () => deps.repo.profiles.trackList());
+  app.get('/api/tracks', async () => memo('tracks', () => deps.repo.profiles.trackList()));
   app.get('/api/tracks/profile', async (req, reply) => {
     const q = mapQuery.parse(req.query);
-    return deps.repo.profiles.trackProfile(q.track, q.layout) ?? notFound(reply);
+    return memo(`track|${JSON.stringify([q.track, q.layout])}`, () => deps.repo.profiles.trackProfile(q.track, q.layout)) ?? notFound(reply);
   });
-  app.get('/api/cars', async () => deps.repo.profiles.carList());
+  app.get('/api/cars', async () => memo('cars', () => deps.repo.profiles.carList()));
   app.get('/api/cars/profile', async (req, reply) => {
     const { car } = z.object({ car: z.string().min(1).max(100) }).parse(req.query);
-    return deps.repo.profiles.carProfile(car) ?? notFound(reply);
+    return memo(`car|${car}`, () => deps.repo.profiles.carProfile(car)) ?? notFound(reply);
   });
 
   // Campeonatos públicos (los borradores no existen para el público).
@@ -139,7 +155,7 @@ export async function buildApp(deps: { repo: Repository; tracker: Tracker; bus: 
   app.get('/api/championships', async () => deps.repo.championships.list(false).map(autoFit));
   app.get('/api/championships/:id', async (req, reply) => { const c = deps.repo.championships.get(idParam.parse(req.params).id, true); return c ? autoFit(c) : notFound(reply); });
 
-  registerSignupRoutes(app, deps.repo);
+  registerSignupRoutes(app, deps.repo, Date.now, (id) => deps.bus.emit({ type: 'signup', id }));
 
   app.get('/api/championship-images/:file', async (req, reply) => {
     const { file } = z.object({ file: z.string().max(80) }).parse(req.params);
@@ -186,7 +202,7 @@ export async function buildApp(deps: { repo: Repository; tracker: Tracker; bus: 
       server: z.string().max(40).optional(),
       from: z.string().regex(/^\d{4}-\d{2}-\d{2}/).max(30).optional(), to: z.string().regex(/^\d{4}-\d{2}-\d{2}/).max(30).optional(),
     }).parse(req.query);
-    return deps.repo.sessionHistory.list({ ...q, server: deps.repo.multihowler.serverFilter(q.server) });
+    return memo(`sessions|${JSON.stringify(q)}`, () => deps.repo.sessionHistory.list({ ...q, server: deps.repo.multihowler.serverFilter(q.server) }));
   });
   app.get('/api/sessions/:id/timing', async (req, reply) => {
     const id = sessionParams.parse(req.params).id;
@@ -296,7 +312,8 @@ export async function buildApp(deps: { repo: Repository; tracker: Tracker; bus: 
       'X-Accel-Buffering': 'no',
     });
     reply.raw.write('retry: 2000\n\n');
-    const off = deps.bus.on((e) => reply.raw.write(`data: ${JSON.stringify(e)}\n\n`));
+    // El aviso de inscripción es interno (Discord, aprobación automática): no sale a la web pública.
+    const off = deps.bus.on((e) => { if (e.type !== 'signup') reply.raw.write(`data: ${JSON.stringify(e)}\n\n`); });
     const beat = setInterval(() => reply.raw.write(': ping\n\n'), 25_000);
     req.raw.on('close', () => {
       off();

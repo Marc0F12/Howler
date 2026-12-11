@@ -9,9 +9,9 @@ import { Card, ConfirmButton, Notice, useNotice } from './ui';
 const when = (iso: string) => `${formatDay(new Date(iso), { month: 'short', year: true })} ${timeOf(new Date(iso))}`;
 
 /** Una solicitud pendiente: datos, equipo y coche a asignar, y aprobar o rechazar. */
-function PendingRow({ r, c, cars, onApprove, onReject }: { r: SignupRequestDto; c: ChampionshipDto; cars: string[]; onApprove: (teamId: number | null, car: string | null) => void; onReject: () => void }) {
+export function PendingRow({ r, teams, cars, onApprove, onReject }: { r: SignupRequestDto; teams: { id: number; name: string }[]; cars: string[]; onApprove: (teamId: number | null, car: string | null) => void; onReject: () => void }) {
   const { carName } = useContentNames();
-  const match = c.teams.find((x) => x.name.trim().toLowerCase() === r.team.trim().toLowerCase());
+  const match = teams.find((x) => x.name.trim().toLowerCase() === r.team.trim().toLowerCase());
   const [teamId, setTeamId] = useState<number | null>(match?.id ?? null);
   const [car, setCar] = useState<string>(r.car);
   return (
@@ -25,11 +25,11 @@ function PendingRow({ r, c, cars, onApprove, onReject }: { r: SignupRequestDto; 
       {(r.team || r.car) && <p className="muted">{r.team && t('Pide el equipo: {team}', { team: r.team })}{r.team && r.car ? ' · ' : ''}{r.car && t('Pide el coche: {car}', { car: carName(r.car) })}</p>}
       {r.answers.length > 0 && <dl className="signup-answers">{r.answers.map((a) => <div key={a.question}><dt>{a.question}</dt><dd>{a.answer || '—'}</dd></div>)}</dl>}
       <div className="row">
-        {c.teams.length > 0 && (
+        {teams.length > 0 && (
           <label className="sp-inline"><span className="sp-unit">{t('Equipo')}</span>
             <select value={teamId ?? ''} onChange={(e) => setTeamId(e.target.value ? Number(e.target.value) : null)}>
               <option value="">{t('Sin equipo')}</option>
-              {c.teams.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+              {teams.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
             </select>
           </label>
         )}
@@ -71,6 +71,13 @@ export function SignupsCard({ c, onChanged }: { c: ChampionshipDto; onChanged: (
         <label className="sp-switch"><input type="checkbox" checked={draft.askCar} onChange={(e) => set({ askCar: e.target.checked })} disabled={state.cars.length === 0} /><span>{t('Dejar elegir coche')}</span></label>
         <label className="sp-switch"><input type="checkbox" checked={draft.askEmail} onChange={(e) => set({ askEmail: e.target.checked })} /><span>{t('Pedir un correo (opcional)')}</span></label>
       </div>
+      <h4>{t('Revisión y avisos')}</h4>
+      <label className="sp-switch"><input type="checkbox" checked={draft.autoApprove} onChange={(e) => set({ autoApprove: e.target.checked })} /><span>{t('Campeonato abierto: aprobar las solicitudes solas')}</span></label>
+      {draft.autoApprove && <p className="hint">{t('Howler comprueba el perfil de Steam y la inscribe con el equipo y el coche que pidió (si existen). Si el perfil no se puede comprobar (privado o mal escrito), la solicitud se queda aquí para revisarla.')}</p>}
+      <label className="sp-switch"><input type="checkbox" checked={draft.moderatorsApprove} onChange={(e) => set({ moderatorsApprove: e.target.checked })} /><span>{t('Los moderadores pueden aprobar y rechazar')}</span></label>
+      {draft.moderatorsApprove && <p className="hint">{t('Lo hacen desde Competición → Inscripciones con su cuenta. No ven los correos ni pueden cambiar estos ajustes.')}</p>}
+      <label className="sp-switch"><input type="checkbox" checked={draft.notifyDiscord} onChange={(e) => set({ notifyDiscord: e.target.checked })} /><span>{t('Avisar por Discord de cada solicitud nueva')}</span></label>
+      {draft.notifyDiscord && <p className="hint">{t('Se manda el aviso «Nueva inscripción» de Comunidad y web → Discord (sin correo ni respuestas). Hace falta tener Discord configurado y ese aviso activado.')}</p>}
       {draft.askCar && state.cars.length === 0 && <p className="muted">{t('Para elegir coche, las carreras del campeonato tienen que tener coches permitidos.')}</p>}
       <label className="field"><span>{t('Texto sobre el formulario')}</span>
         <textarea rows={3} maxLength={800} value={draft.info} placeholder={t('Normas, qué pasa después de apuntarse…')} onChange={(e) => set({ info: e.target.value })} />
@@ -95,7 +102,7 @@ export function SignupsCard({ c, onChanged }: { c: ChampionshipDto; onChanged: (
       {pending.length === 0 ? <p className="empty">{t('No hay solicitudes pendientes.')}</p> : (
         <ul className="signup-list">
           {pending.map((r) => (
-            <PendingRow key={r.id} r={r} c={c} cars={state.cars}
+            <PendingRow key={r.id} r={r} teams={c.teams} cars={state.cars}
               onApprove={(teamId, car) => run(async () => apply(await adminApi.approveSignup(c.id, r.id, teamId, car)), t('{name} ya está inscrito', { name: r.name }))}
               onReject={() => run(async () => apply(await adminApi.rejectSignup(c.id, r.id)), t('Solicitud rechazada'))} />
           ))}

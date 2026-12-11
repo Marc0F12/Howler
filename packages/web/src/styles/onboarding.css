@@ -1,0 +1,41 @@
+/* «Primeros pasos» del panel, aviso del modo espectador y el resaltado de «dónde tocar». */
+
+.fs { margin: 0 0 20px; padding: 16px 18px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r4); }
+.fs-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.fs-head h2 { margin: 0; font-size: var(--fs-lg); font-weight: 700; }
+.fs-count { font-family: var(--font-num); font-variant-numeric: tabular-nums; color: var(--muted); font-size: var(--fs-sm); }
+.fs-bar { flex: 1 1 120px; height: 4px; background: var(--surface-2); border-radius: 999px; overflow: hidden; }
+.fs-bar span { display: block; height: 100%; background: var(--personal); transition: width calc(300ms * var(--motion)) cubic-bezier(.2, .7, .2, 1); }
+
+.fs-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.fs-step { display: grid; grid-template-columns: 28px 1fr auto; align-items: center; gap: 10px; padding: 7px 4px; border-top: 1px solid var(--line); }
+.fs-step:first-child { border-top: 0; }
+.fs-mark { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); font-size: var(--fs-sm); font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+.fs-step.done .fs-mark { border-color: transparent; color: var(--personal); }
+.fs-step.done .fs-title { color: var(--muted); }
+.fs-step.next .fs-mark { border-color: var(--accent); color: var(--text); }
+.fs-step.next { padding: 12px 4px; }
+.fs-step.next .fs-title { font-weight: 700; }
+.fs-title { font-size: var(--fs-base); }
+.fs-why { margin: 4px 0 0; color: var(--muted); font-size: var(--fs-sm); max-width: 70ch; }
+.fs-text .warn-text { margin: 4px 0 0; }
+.fs-extras { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.fs-extras p { margin: 0 0 8px; }
+.fs-reopen { display: flex; justify-content: flex-end; margin: -4px 0 12px; }
+.fs-reopen .btn { display: inline-flex; align-items: center; gap: 6px; }
+
+.viewer-banner { margin: 0 0 16px; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--r3); background: var(--surface-2); font-size: var(--fs-sm); }
+
+.howto-steps { margin: 8px 0 12px; padding-left: 22px; display: grid; gap: 6px; font-size: var(--fs-sm); }
+
+/* Resaltado breve del elemento al que lleva un paso de la guía */
+.guide-hl { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: var(--r2); animation: guide-pulse calc(1200ms * var(--motion)) cubic-bezier(.2, .7, .2, 1) 3; }
+@keyframes guide-pulse {
+  0% { outline-offset: 8px; outline-color: transparent; }
+  40% { outline-offset: 3px; outline-color: var(--accent); }
+  100% { outline-offset: 3px; outline-color: var(--accent); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .guide-hl { animation: none; }
+  .fs-bar span { transition: none; }
+}

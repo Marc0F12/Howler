@@ -183,6 +183,13 @@ export class MultiHowlerStore {
     return this.db.prepare(`DELETE FROM mh_peers WHERE id = ? AND status <> 'approved'`).run(id).changes > 0;
   }
 
+  /** Para el modo espectador: Howler vinculados de los que recibimos y la última vez que llegó algo. */
+  viewerInfo(): { from: string[]; lastSyncAt: string | null } {
+    const rows = this.db.prepare("SELECT name, last_sync_at FROM mh_peers WHERE status = 'approved' AND we_receive = 1 AND hidden = 0").all() as Row[];
+    const last = rows.map((r) => r.last_sync_at as string | null).filter((x): x is string => !!x).sort().pop() ?? null;
+    return { from: rows.map((r) => r.name as string), lastSyncAt: last };
+  }
+
   peerDtos(): MhPeerDto[] {
     const counts = new Map((this.db.prepare('SELECT origin, COUNT(*) AS n FROM laps WHERE origin IS NOT NULL GROUP BY origin').all() as Row[]).map((r) => [r.origin, r.n as number]));
     return (this.db.prepare('SELECT * FROM mh_peers ORDER BY id').all() as Row[]).map((r) => ({

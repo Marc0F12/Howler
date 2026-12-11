@@ -35,6 +35,8 @@ interface Car {
 export interface TrackerDeps {
   repo: Repository;
   bus: Bus;
+  /** Modo espectador: el Inicio enseña también sesiones copiadas de otros Howler. */
+  viewer?: boolean;
   /** Envía una orden al servidor de AC. */
   send: (c: Command) => void;
   now?: () => number;
@@ -56,6 +58,7 @@ const STALE_MS = 15_000;
 const PLUGIN_STALE_MS = 15_000;
 /** Cada cuánto se pregunta por la sesión: con el servidor vacío AC no manda nada y, sin esto, parecería caído. */
 const POLL_MS = 5_000;
+const UDP_GRACE_MS = 20_000;
 
 /**
  * Traduce los eventos del servidor en estado y vueltas guardadas.
@@ -67,9 +70,12 @@ export class Tracker {
   private sectorLayout: { bounds: number[]; origin: number; lines?: CrossLine[] } = { bounds: THIRDS, origin: 0 };
   private lastPacketAt = 0;
   private lastPluginAt = 0;
+  /** Desde cuándo el plugin está vivo sin interrupción (para no avisar en los primeros segundos tras arrancar). */
+  private pluginSince = 0;
   private lastPollAt = 0;
   private wasConnected = false;
   private wasPluginAlive = false;
+  private wasUdpMissing = false;
   private now: () => number;
 
   constructor(private d: TrackerDeps) {
@@ -139,6 +145,7 @@ export class Tracker {
   /** Mensaje del plugin HowlerPlugin: sectores exactos medidos por el juego de cada piloto. */
   handlePlugin(m: PluginMessage) {
     const wasAlive = this.pluginAlive();
+    if (!wasAlive) this.pluginSince = this.now();
     this.lastPluginAt = this.now();
     if (!wasAlive) this.d.bus.emit({ type: 'status' });
     if (m.t === 'hello') return;
@@ -180,6 +187,15 @@ export class Tracker {
     }
   }
 
+  /**
+   * El plugin de Howler responde pero el servidor no manda nada por la interfaz UDP de plugins (ni contesta a las
+   * consultas de sesión que Howler hace cada 5 s): casi siempre UDP_PLUGIN_ADDRESS, UDP_PLUGIN_LOCAL_PORT o
+   * EnableLegacyPluginInterface están mal. Se espera 20 s para no avisar mientras el servidor arranca.
+   */
+  udpMissing() {
+    return this.pluginAlive() && !this.connected() && this.now() - this.pluginSince >= UDP_GRACE_MS;
+  }
+
   private pluginAlive() {
     return this.lastPluginAt > 0 && this.now() - this.lastPluginAt < PLUGIN_STALE_MS;
   }
@@ -192,8 +208,10 @@ export class Tracker {
     }
     this.refreshConnection();
     const alive = this.pluginAlive();
-    if (alive !== this.wasPluginAlive) {
+    const udpMissing = this.udpMissing();
+    if (alive !== this.wasPluginAlive || udpMissing !== this.wasUdpMissing) {
       this.wasPluginAlive = alive;
+      this.wasUdpMissing = udpMissing;
       this.d.bus.emit({ type: 'status' });
     }
   }
@@ -234,7 +252,7 @@ export class Tracker {
   focusSession() {
     const cur = this.session;
     if (cur && (this.cars.size > 0 || this.d.repo.sessionHasLaps(cur.id))) return cur;
-    return this.d.repo.latestSessionWithLaps() ?? cur;
+    return this.d.repo.latestSessionWithLaps(this.d.viewer === true) ?? cur;
   }
 
   /** Clasificación de la sesión que se enseña (los conectados solo cuentan si es la sesión en curso). */

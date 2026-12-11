@@ -141,7 +141,7 @@ export function EntryListCard({ running }: { running: boolean }) {
       )}
 
       <div className="el-add">
-        <button type="button" className="btn small primary" onClick={() => setAdding(true)}>{t('+ Añadir coches')}</button>
+        <button type="button" className="btn small primary" data-guide="cars" onClick={() => setAdding(true)}>{t('+ Añadir coches')}</button>
         <button type="button" className="btn small" onClick={spreadSkins} title={t('Da una skin distinta a cada plaza del mismo coche')}>{t('Repartir skins distintas')}</button>
       </div>
 

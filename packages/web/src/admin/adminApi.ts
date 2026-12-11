@@ -1,6 +1,12 @@
-import type { SmartKey, SmartMode, SmartSettingDto, SoundsDto, UpdateStateDto, ManagedDriverDto, MhStateDto, InstalledContentDto, DiscordEventId, DiscordEventSetting, PenaltyDto, PenaltyInput, PenaltySessionDto, RacePenaltyRules, ImportReportDto, StrackerApplyInput, StrackerPreviewDto, ChampionshipDto, ChampionshipInput, ChampionshipStatus, ChampionshipSummaryDto, SessionCandidateDto, AdminLapDto, AdminStateDto, CommandResultDto, LapRulesConfig, LapRulesStateDto, RevalidationDto, ServerDirCheckDto, SessionSettingsDto, WeatherEntryDto, CarChecksumsStateDto, ServerDiagnosisDto, EntryListDto, EntrySlotDto, WeatherStateDto, ServerSheetDto, SheetPresetsDto, SessionPanelDto, SessionsPlan, SettingValue, ScheduleStateDto, ScheduledEventInput, AccountsStateDto, AccountRole, WhoAmIDto, CarTyresDto, SignupStateDto, SignupSettings } from '@howler/shared';
+import type { SmartKey, SmartMode, SmartSettingDto, SoundsDto, UpdateStateDto, ManagedDriverDto, MhStateDto, InstalledContentDto, DiscordEventId, DiscordEventSetting, PenaltyDto, PenaltyInput, PenaltySessionDto, RacePenaltyRules, ImportReportDto, StrackerApplyInput, StrackerPreviewDto, ChampionshipDto, ChampionshipInput, ChampionshipStatus, ChampionshipSummaryDto, SessionCandidateDto, AdminLapDto, AdminStateDto, CommandResultDto, LapRulesConfig, LapRulesStateDto, RevalidationDto, ServerDirCheckDto, SessionSettingsDto, WeatherEntryDto, CarChecksumsStateDto, ServerDiagnosisDto, EntryListDto, EntrySlotDto, WeatherStateDto, ServerSheetDto, SheetPresetsDto, SessionPanelDto, SessionsPlan, SettingValue, ScheduleStateDto, ScheduledEventInput, AccountsStateDto, AccountRole, WhoAmIDto, CarTyresDto, SignupStateDto, SignupSettings, SignupQueueDto } from '@howler/shared';
 
-export interface SessionPresetsDto { presets: { id: string; name: string; values: Record<string, SettingValue>; sessions: SessionsPlan }[] }
+export type PresetPart = 'track' | 'cars' | 'weather';
+export interface PresetSetupDto {
+  track?: { track: string; layout: string };
+  cars?: { model: string; skin: string; fixedSetup: string; ballast: number; restrictor: number; spectator: boolean }[];
+  weather?: { fx: boolean; list: string[] };
+}
+export interface SessionPresetsDto { presets: { id: string; name: string; values: Record<string, SettingValue>; sessions: SessionsPlan; setup?: PresetSetupDto }[] }
 export interface SetupsDto { server: { file: string; car: string | null; bytes: number }[]; user: { car: string; track: string; file: string }[] }
 
 /** Cabecera que exige el panel en toda orden: una web ajena no puede ponerla sin permiso del navegador. */
@@ -107,6 +113,7 @@ export const adminApi = {
   entryList: () => adminGet<EntryListDto>('/admin/api/entry-list'),
   saveEntryList: (slots: EntrySlotDto[], applyAndRestart = false) => adminPut<EntryListDto & { restarting: boolean }>('/admin/api/entry-list', { slots, applyAndRestart }),
   saveServerTrack: (track: string, layout: string) => adminPut<EntryListDto & { restarting: boolean }>('/admin/api/server-track', { track, layout, applyAndRestart: false }),
+  signupQueue: () => adminGet<SignupQueueDto>('/admin/api/signups'),
   signups: (id: number) => adminGet<SignupStateDto>('/admin/api/championships/' + id + '/signups'),
   saveSignupSettings: (id: number, s: SignupSettings) => adminPut<SignupStateDto>('/admin/api/championships/' + id + '/signup', s),
   approveSignup: (id: number, sid: number, teamId: number | null, car: string | null) => adminPost<SignupStateDto>('/admin/api/championships/' + id + '/signups/' + sid + '/approve', { teamId, car }),
@@ -136,7 +143,8 @@ export const adminApi = {
   saveServerPassword: (password: string, applyAndRestart = false) =>
     adminPost<{ ok: boolean; password: string; hasPassword: boolean; restarting: boolean }>('/admin/api/server-password', { password, applyAndRestart }),
   sessionPresets: () => adminGet<SessionPresetsDto>('/admin/api/session-presets'),
-  saveSessionPreset: (b: { name: string; values: Record<string, SettingValue>; sessions: SessionsPlan }) => adminPost<SessionPresetsDto>('/admin/api/session-presets', b),
+  saveSessionPreset: (b: { name: string; values: Record<string, SettingValue>; sessions: SessionsPlan; include?: PresetPart[] }) => adminPost<SessionPresetsDto>('/admin/api/session-presets', b),
+  applySessionPreset: (id: string, parts: PresetPart[]) => adminPost<{ ok: true; applied: PresetPart[]; errors: string[] }>(`/admin/api/session-presets/${encodeURIComponent(id)}/apply`, { parts }),
   deleteSessionPreset: (id: string) => adminDelete<SessionPresetsDto>(`/admin/api/session-presets/${encodeURIComponent(id)}`),
   login: (name: string, password: string) => adminPost<{ ok: boolean; name: string; role: AccountRole }>('/admin/api/login', { name, password }),
   logout: () => adminPost('/admin/api/logout'),
@@ -161,6 +169,7 @@ export const adminApi = {
   setWeatherMode: (fx: boolean, applyAndRestart: boolean) => adminPost<{ ok: boolean; fx: boolean; restarting: boolean }>('/admin/api/weather/mode', { fx, applyAndRestart }),
   serverDiagnosis: () => adminGet<ServerDiagnosisDto[]>('/admin/api/server/diagnosis'),
   serverFix: (fix: 'allow-track-params' | 'allow-car-checksums') => adminPost<{ ok: true; changed: boolean }>('/admin/api/server/fix', { fix }),
+  serverFixUdp: (applyAndRestart: boolean) => adminPost<{ ok: true; changed: boolean; restarting: boolean }>('/admin/api/server/fix-udp', { applyAndRestart }),
   carChecksums: () => adminGet<CarChecksumsStateDto>('/admin/api/car-checksums'),
   allowMissingChecksums: (on: boolean) => adminPost<{ ok: true; changed: boolean }>('/admin/api/car-checksums/allow', { on }),
   setCarChecksums: (models: string[], skip: boolean, applyAndRestart = false) => adminPost<{ ok: boolean; changed: string[]; refused: { model: string; reason: string }[]; restarting: boolean }>('/admin/api/car-checksums', { models, skip, applyAndRestart }),

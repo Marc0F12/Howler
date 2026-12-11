@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { SCORING_PRESETS } from '@howler/shared';
+import { DEFAULT_SIGNUP_SETTINGS, SCORING_PRESETS } from '@howler/shared';
 import { Bus } from '../core/bus';
 import { openDatabase } from '../db/database';
 import { Repository } from '../db/repository';
@@ -12,7 +12,7 @@ afterEach(async () => { await Promise.all(apps.splice(0).map((a) => a.close()));
 async function start() {
   const repo = new Repository(openDatabase(':memory:'));
   const id = repo.championships.save(null, { name: 'Copa', format: 'individual', status: 'active', scoring: SCORING_PRESETS.f1!.config, teams: [], entries: [], rounds: [{ track: 'monza', cars: ['a', 'b'] }] });
-  repo.signups.setSettings(id, { enabled: true, askEmail: true, askTeam: false, askCar: true, questions: ['¿Discord?'], info: 'Normas' });
+  repo.signups.setSettings(id, { ...DEFAULT_SIGNUP_SETTINGS, enabled: true, askEmail: true, askTeam: false, askCar: true, questions: ['¿Discord?'], info: 'Normas' });
   const app = await buildApp({ repo, bus: new Bus(), tracker: { positions: () => [], status: () => ({ acConnected: false, exactSectors: false, session: null, online: [] }) } as never });
   apps.push(app);
   await app.listen({ port: 0, host: '127.0.0.1' });

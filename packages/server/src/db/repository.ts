@@ -183,9 +183,10 @@ export class Repository {
   }
 
   /** La sesión más reciente en la que se dio alguna vuelta. */
-  latestSessionWithLaps(): SessionSummary | null {
+  /** `includeForeign`: también las sesiones copiadas de otros Howler (modo espectador, donde no hay ninguna propia). */
+  latestSessionWithLaps(includeForeign = false): SessionSummary | null {
     const r = this.db
-      .prepare('SELECT * FROM sessions s WHERE s.origin IS NULL AND EXISTS (SELECT 1 FROM laps l WHERE l.session_id = s.id) ORDER BY s.id DESC LIMIT 1')
+      .prepare(`SELECT * FROM sessions s WHERE ${includeForeign ? '1' : 's.origin IS NULL'} AND EXISTS (SELECT 1 FROM laps l WHERE l.session_id = s.id AND l.hidden = 0) ORDER BY ${includeForeign ? 's.started_at DESC, ' : ''}s.id DESC LIMIT 1`)
       .get() as Row | undefined;
     return r ? { id: r.id, track: r.track, layout: r.layout, name: r.name, type: r.type, startedAt: r.started_at, conditions: conditionsOf(r) } : null;
   }

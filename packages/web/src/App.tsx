@@ -1,7 +1,7 @@
 import { useApplyTheme } from './modules/appearance-store';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { api, useLive } from './api';
-import { pretty } from './format';
+import { ago, pretty } from './format';
 import { adminApi, detectAdmin } from './admin/adminApi';
 import { SoundToggle } from './components/SoundToggle';
 import { useRecordSound } from './hooks/useRecordSound';
@@ -119,7 +119,7 @@ function AppShell() {
         </div>
         <div className="top-status">
           <StatusLight state={status.error ? 'down' : s?.acConnected ? 'live' : 'wait'} />
-          <span className="muted">{status.error ? t('Sin conexión con Howler') : s?.acConnected ? t('{n} en pista', { n: s.online.length }) : t('Esperando al servidor de AC')}</span>
+          <span className="muted">{status.error ? t('Sin conexión con Howler') : s?.acConnected ? t('{n} en pista', { n: s.online.length }) : s?.viewer ? t('Modo espectador') : t('Esperando al servidor de AC')}</span>
           <button type="button" className="btn" onClick={openWeb} disabled={opening} title={t('Abre la web pública (tiempos, pilotos, circuitos...) en tu navegador')}>
             {opening ? t('Abriendo…') : t('Abrir la web')}
           </button>
@@ -171,9 +171,12 @@ function PublicApp() {
           <span className="muted">
             {status.error
               ? t('Sin conexión con Howler')
-              : s?.acConnected
-                ? `${pretty(session?.track ?? '')}${session?.layout ? ` · ${pretty(session.layout)}` : ''} — ${t('{n} en pista', { n: s.online.length })}`
-                : t('Esperando al servidor de AC')}
+              : s?.viewer
+                // Modo espectador (web 24/7): no hay directo, solo lo último que llegó de los Howler vinculados
+                ? (s.viewer.lastSyncAt ? t('Datos de {from} · actualizados {ago}', { from: s.viewer.from.join(', ') || 'Howler', ago: ago(s.viewer.lastSyncAt) }) : t('Esperando los primeros datos de los Howler vinculados'))
+                : s?.acConnected
+                  ? `${pretty(session?.track ?? '')}${session?.layout ? ` · ${pretty(session.layout)}` : ''} — ${t('{n} en pista', { n: s.online.length })}`
+                  : t('Esperando al servidor de AC')}
           </span>
           <SoundToggle />
         </div>

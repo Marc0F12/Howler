@@ -11,7 +11,7 @@ export const SIGNUP_PER_HOUR = 5;
  * Inscripción pública a campeonatos: es lo único que ESCRIBE en la web pública. Cuerpo pequeño, campo trampa, límite por
  * dirección y por campeonato, todo validado, y NUNCA se consulta a Steam desde aquí (eso lo hace el organizador al aprobar).
  */
-export function registerSignupRoutes(app: FastifyInstance, repo: Repository, now: () => number = Date.now) {
+export function registerSignupRoutes(app: FastifyInstance, repo: Repository, now: () => number = Date.now, onCreated?: (championshipId: number) => void) {
   const hits = new Map<string, { n: number; reset: number }>();
   const hit = (ip: string) => {
     const t = now();
@@ -40,6 +40,7 @@ export function registerSignupRoutes(app: FastifyInstance, repo: Repository, now
     if (!v.ok) return reply.code(400).send({ error: v.error });
     const result = repo.signups.submit(id, v.value, form.questions);
     if (result === 'full') return reply.code(409).send({ error: 'Ahora mismo no se admiten más solicitudes. Avisa al organizador.' });
+    if (result === 'created') onCreated?.(id);
     return { ok: true, result };
   });
 }

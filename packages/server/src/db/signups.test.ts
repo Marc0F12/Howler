@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SCORING_PRESETS, type ChampionshipInput } from '@howler/shared';
+import { DEFAULT_SIGNUP_SETTINGS, SCORING_PRESETS, type ChampionshipInput } from '@howler/shared';
 import { openDatabase } from './database';
 import { Repository } from './repository';
 
@@ -12,7 +12,7 @@ function setup(status: 'active' | 'draft' = 'active') {
     rounds: [{ track: 'monza', cars: ['ks_mazda_mx5_nd', 'ks_toyota_gt86'] }, { track: 'imola', cars: ['ks_mazda_mx5_nd'] }],
   };
   const id = repo.championships.save(null, input);
-  repo.signups.setSettings(id, { enabled: true, askEmail: true, askTeam: true, askCar: true, questions: ['¿Discord?'], info: 'Bienvenido' });
+  repo.signups.setSettings(id, { ...DEFAULT_SIGNUP_SETTINGS, enabled: true, askEmail: true, askTeam: true, askCar: true, questions: ['¿Discord?'], info: 'Bienvenido' });
   return { db, repo, id };
 }
 const req = (o: Partial<{ name: string; steam: string; team: string; car: string; email: string; answers: string[] }> = {}) =>

@@ -16,6 +16,11 @@ import { DriversSection } from './DriversSection';
 import { MultiHowlerSection } from './MultiHowlerSection';
 import { DiscordSection } from './DiscordSection';
 import { PenaltiesSection } from './PenaltiesSection';
+import { SignupsSection } from './SignupsSection';
+import { FirstSteps } from './FirstSteps';
+import { noteVisited } from './onboarding';
+import { ViewerModeCard } from './ViewerModeCard';
+import { FirstStepsSetting } from './FirstStepsSetting';
 import { ServerSection } from './ServerSection';
 import { CarsScreen, ChecksScreen, SessionScreen, WeatherScreen } from './PrepareScreens';
 import { ReviewLapsSection } from './ReviewLapsSection';
@@ -32,7 +37,7 @@ import { SETTING_INDEX } from './setting-index';
 const GROUPS = [
   ['server', t('Servidor'), [['server', t('Estado y consola')], ['live', t('En directo')], ['review', t('Revisar vueltas')], ['schedule', t('Programación')]]],
   ['prepare', t('Preparar'), [['cars', t('Circuito y coches')], ['session', t('Sesión')], ['weather', t('Clima')], ['checks', t('Comprobaciones')], ['sheet', t('Ficha del servidor')]]],
-  ['competition', t('Competición'), [['rules', t('Reglas de vuelta')], ['penalties', t('Penalizaciones')], ['championships', t('Campeonatos')]]],
+  ['competition', t('Competición'), [['rules', t('Reglas de vuelta')], ['penalties', t('Penalizaciones')], ['championships', t('Campeonatos')], ['signups', t('Inscripciones')]]],
   ['community', t('Comunidad y web'), [['appearance', t('Apariencia')], ['display', t('Idioma, hora y sonido')], ['world', t('Mapa del mundo')], ['drivers', t('Pilotos')], ['multihowler', 'MultiHowler'], ['discord', 'Discord']]],
   ['system', t('Sistema'), [['general', t('General')], ['import', t('Importar de stracker')], ['backup', t('Copias y exportar')], ['accounts', t('Cuentas')]]],
 ] as const;
@@ -40,7 +45,7 @@ const GROUPS = [
 const ICONS: Record<string, string> = {
   server: 'server', live: 'live-session', review: 'lap-pending', schedule: 'loop', sheet: 'info',
   prepare: 'session-weather', cars: 'cars', session: 'sessions', weather: 'cloudy', checks: 'stability',
-  competition: 'competition', rules: 'lap-rules', penalties: 'penalties', championships: 'championships',
+  competition: 'competition', rules: 'lap-rules', penalties: 'penalties', championships: 'championships', signups: 'team',
   community: 'connections', appearance: 'appearance', display: 'sound', world: 'country', drivers: 'drivers', multihowler: 'multihowler', discord: 'chat',
   system: 'settings', general: 'general', import: 'import', backup: 'backup', accounts: 'team',
 };
@@ -74,7 +79,7 @@ function initialPlace(): Record<Group, Tab> & { group: Group } {
 /** Subpestañas que ve cada rol (el servidor comprueba los permisos de verdad; esto solo esconde lo que no se puede usar). Desde el propio PC se ve todo. */
 const ROLE_TABS: Record<AccountRole, string[] | 'all'> = {
   admin: 'all',
-  moderator: ['server', 'live', 'review', 'rules', 'penalties'],
+  moderator: ['server', 'live', 'review', 'rules', 'penalties', 'signups'],
   viewer: ['server', 'schedule', 'penalties'],
 };
 const REMOTE_HIDDEN = ['general', 'accounts', 'import', 'backup']; // ajustes del programa y cuentas: solo desde el PC de Howler
@@ -94,7 +99,11 @@ export function AdminPanel() {
 }
 
 function AdminPanelInner({ me, onSignOut }: { me: WhoAmIDto; onSignOut: () => void }) {
+  const { data: state, error, refresh } = useLive(adminApi.state, [], (e) => e.type === 'server' || e.type === 'status' || e.type === 'session');
+  const viewerMode = state?.settings.mode === 'viewer';
   const GROUPS_FOR = GROUPS.map((g) => [g[0], g[1], g[2].filter(([id]) => {
+    // Modo espectador: no hay servidor de AC que gestionar
+    if (viewerMode && (g[0] === 'server' || g[0] === 'prepare')) return false;
     if (me.local) return true;
     const allowed = ROLE_TABS[me.role ?? 'viewer'];
     return !REMOTE_HIDDEN.includes(id) && (allowed === 'all' || allowed.includes(id));
@@ -105,13 +114,13 @@ function AdminPanelInner({ me, onSignOut }: { me: WhoAmIDto; onSignOut: () => vo
   const tabsOf = GROUPS_FOR.find((g) => g[0] === group)![2];
   const tab: Tab = tabsOf.some(([id]) => id === place[group]) ? place[group] : tabsOf[0]![0];
   const go = (g: Group, tb: Tab) => {
+    noteVisited(tb);
     const next = { ...place, group: g, [g]: tb };
     setPlace(next);
     try { localStorage.setItem(STORE, JSON.stringify(next)); } catch { /* sin almacenamiento */ }
     // Dirección propia de cada pestaña, para poder guardarla en favoritos (sin llenar el historial).
     if (window.location.hash.startsWith('#/panel')) window.history.replaceState(null, '', `#/panel/${g}/${tb}`);
   };
-  const { data: state, error, refresh } = useLive(adminApi.state, [], (e) => e.type === 'server' || e.type === 'status' || e.type === 'session');
 
   const [update, setUpdate] = useState<UpdateStateDto | null>(null);
   useEffect(() => {
@@ -142,7 +151,13 @@ function AdminPanelInner({ me, onSignOut }: { me: WhoAmIDto; onSignOut: () => vo
           <button type="button" className="btn small" onClick={() => { void adminApi.logout().finally(onSignOut); }}>{t('Salir')}</button>
         </p>
       )}
+      {viewerMode && (
+        <p className="viewer-banner" role="status">
+          <strong>{t('Modo espectador.')}</strong> {t('Este Howler solo enseña la web con lo que le mandan los Howler vinculados (MultiHowler). Para volver al modo normal: Sistema → General.')}
+        </p>
+      )}
       <PanelSearch tabs={GROUPS_FOR} onGo={(g, tb) => go(g as Group, tb as Tab)} />
+      {!viewerMode && me.local && <FirstSteps state={state} onGo={(g, tb) => go(g as Group, tb as Tab)} />}
       <nav className="tabs" role="tablist" aria-label={t('Secciones del panel')}>
         {GROUPS_FOR.map(([id, label]) => (
           <button key={id} type="button" role="tab" aria-selected={group === id} className={group === id ? 'on' : ''} onClick={() => go(id, place[id])}>
@@ -183,8 +198,11 @@ function AdminPanelInner({ me, onSignOut }: { me: WhoAmIDto; onSignOut: () => vo
         {tab === 'appearance' && <AppearanceSection />}
         {tab === 'penalties' && <PenaltiesSection />}
         {tab === 'championships' && <ChampionshipsSection />}
+        {tab === 'signups' && <SignupsSection />}
         {tab === 'accounts' && <AccountsSection />}
         {tab === 'general' && <SettingsSection state={state} refresh={refresh} update={update} onUpdate={setUpdate} />}
+        {tab === 'general' && !viewerMode && me.local && <FirstStepsSetting />}
+        {tab === 'general' && <ViewerModeCard mode={state.settings.mode} next={state.settings.modeNext} fromEnv={state.settings.modeFromEnv} />}
       </div>
     </div>
   );

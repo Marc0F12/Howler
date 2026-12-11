@@ -5,10 +5,12 @@ import { readSessionSettings, writeSessionSettings } from './server-config';
 import { readSessionPanel, writeSessionPanel } from './session-cfg';
 import { importUserSetup, listServerSetups, listUserSetups } from './setups';
 import { deleteSessionPreset, readSessionPresets, saveSessionPreset } from './session-presets';
+import { applyPresetSetup, capturePresetSetup, PRESET_PARTS } from './preset-setup';
 import { readServerPassword, writeServerPassword } from './server-password';
 import { readEntryList, saveEntryList, saveServerTrack, type EntrySlot } from './entry-list';
 import { allowMissingChecksums, applyCarChecksums, readCarChecksums } from './car-checksums';
 import { applyIgnoreFlag, preflightDiagnosis } from './server-diagnosis';
+import { fixPluginLink } from './plugin-link-cfg';
 import { SMART_KEYS } from '@howler/shared';
 import { applySmart, describeSmart } from './smart-settings';
 import { readServerSheet, saveServerSheet } from './server-sheet';
@@ -115,6 +117,14 @@ export function registerPresetRoutes(app: FastifyInstance, d: AdminDeps, { fail,
     const b = body(z.object({ fix: z.enum(['allow-track-params', 'allow-car-checksums']), applyAndRestart: z.boolean().default(false) }), req);
     const c = d.getConfig();
     const changed = applyIgnoreFlag(c.serverDir, c.server.preset, b.fix === 'allow-track-params' ? 'MissingTrackParams' : 'MissingCarChecksums');
+    const restarting = restartIfRunning(b.applyAndRestart && changed);
+    return reply.send({ ok: true, changed, restarting });
+  }));
+  // El servidor no manda datos a Howler: corrige UDP_PLUGIN_ADDRESS, UDP_PLUGIN_LOCAL_PORT y EnableLegacyPluginInterface del preset
+  app.post('/admin/api/server/fix-udp', guard(async (req, reply) => {
+    const b = body(z.object({ applyAndRestart: z.boolean().default(false) }), req);
+    const c = d.getConfig();
+    const changed = fixPluginLink(c.serverDir, c.server.preset, c.acsp);
     const restarting = restartIfRunning(b.applyAndRestart && changed);
     return reply.send({ ok: true, changed, restarting });
   }));
@@ -231,8 +241,21 @@ export function registerPresetRoutes(app: FastifyInstance, d: AdminDeps, { fail,
   // ---- Presets de sesión propios (<dataDir>/session-presets.json) ----
   app.get('/admin/api/session-presets', async () => readSessionPresets(d.getConfig().dataDir));
   app.post('/admin/api/session-presets', guard(async (req, reply) => {
-    const b = body(z.object({ name: z.string().min(1).max(60), values: z.record(z.string(), z.unknown()), sessions: z.unknown() }), req);
-    return reply.send(saveSessionPreset(d.getConfig().dataDir, b.name, b.values, b.sessions));
+    const parts = z.array(z.enum(['track', 'cars', 'weather'])).max(3).optional();
+    const b = body(z.object({ name: z.string().min(1).max(60), values: z.record(z.string(), z.unknown()), sessions: z.unknown(), include: parts }), req);
+    const c = d.getConfig();
+    // El circuito, los coches y el clima los lee el servidor del preset en uso (no se fía de lo que mande el navegador).
+    const setup = capturePresetSetup(c.serverDir, c.server.preset, b.include ?? []);
+    return reply.send(saveSessionPreset(c.dataDir, b.name, b.values, b.sessions, setup));
+  }));
+  // Aplica al preset del servidor el circuito, los coches y el clima de un preset propio (los ajustes los guarda el panel de sesión).
+  app.post('/admin/api/session-presets/:id/apply', guard(async (req, reply) => {
+    const { id } = (req as unknown as { params: { id: string } }).params;
+    const b = body(z.object({ parts: z.array(z.enum(['track', 'cars', 'weather'])).max(3).optional() }), req);
+    const c = d.getConfig();
+    const p = readSessionPresets(c.dataDir).presets.find((x) => x.id === String(id));
+    if (!p) throw new Error('No existe ese preset.');
+    return reply.send({ ok: true, ...applyPresetSetup(c.serverDir, c.server.preset, p.setup, b.parts ?? PRESET_PARTS) });
   }));
   app.delete('/admin/api/session-presets/:id', guard(async (req, reply) => {
     const { id } = (req as unknown as { params: { id: string } }).params;

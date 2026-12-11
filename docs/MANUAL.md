@@ -63,6 +63,10 @@ AssettoServer (versión 0.0.55-pre35) va **dentro del instalador**: no hace falt
 
 ## Ver tu primer tiempo
 
+> **Guía en el panel.** Mientras montas tu primer servidor, arriba del panel sale **Primeros pasos**: los pasos en orden (servidor, circuito y coches, sesión, nombre, arrancar, primera vuelta y la web), que se marcan solos al hacerlos. **Hacerlo ahora** te lleva a la pantalla y resalta dónde tocar. **Ocultar** la recoge y deja un botón **Primeros pasos** para volver a abrirla. **Saltar** la quita del todo (si ya sabes montar el servidor o no la quieres); se vuelve a activar en **Sistema → General → Guía de primeros pasos**.
+
+![Primeros pasos](manual/img/panel-primeros-pasos.png)
+
 1. En el panel, abre **Servidor → Estado y consola** y pulsa **Arrancar**.
 2. Espera a que el indicador de arriba a la derecha se ponga verde.
 3. Entra al servidor con Assetto Corsa y da una vuelta completa.
@@ -152,7 +156,7 @@ Las opciones son **Clima de CSP (WeatherFX)** (Auto = hay Pure o Sol instalado),
 En **Preparar** están casi todos los ajustes de la sesión, una pantalla por tarea: **Circuito y coches**, **Sesión** (práctica, clasificación, carrera, condiciones, ayudas, neumáticos), **Clima**, **Comprobaciones** (contraseña, ajustes automáticos, `data.acd`) y **Ficha del servidor**.
 
 - Lo más usado (combustible, daños, desgaste, ayudas, neumáticos, reglas de carrera) está a la vista; lo demás, plegado en **Avanzado**. Hay buscador.
-- Arriba hay **presets**: unos de serie y los tuyos (**Guardar como preset…**). Un preset guarda los ajustes y el plan de sesiones, no la lista de coches.
+- Arriba hay **presets**: unos de serie y los tuyos (**Guardar como preset…**). Un preset propio guarda los ajustes y el plan de sesiones y, si lo marcas en **Guardar también**, el circuito, la lista de coches (skin, setup fijo, lastre y restrictor) y el clima. Al cargarlo eliges en **Cargar también** qué partes aplicar; el circuito, los coches y el clima se escriben en el preset del servidor en ese momento. Los pilotos reservados de cada plaza no se guardan: se conservan los que ya hubiera. Un evento programado con un preset propio aplica también esas partes (salvo el circuito o los coches que el propio evento cambie).
 - Para fijar el reglaje de un coche (**setup fijo**), elígelo en la lista de coches: Howler lista los setups del servidor y los que tengas en tus Documentos.
 - Nada se aplica hasta que pulsas **Guardar** (o **Guardar y reiniciar**). Howler guarda una copia del archivo anterior (`.howler-prev`).
 
@@ -263,7 +267,17 @@ La web pública los enseña en **Campeonatos**.
 3. Con el campeonato en estado **Activo**, su página en la web enseña el botón **Inscribirse**. Cada persona manda su nombre y el enlace a su perfil de Steam.
 4. Las solicitudes llegan a la misma tarjeta. **Aprobar** la mete en el campeonato (eliges equipo y coche; Howler consulta su perfil público de Steam en ese momento) y **Rechazar** borra su correo y sus respuestas. **Descargar CSV** te da la lista.
 
-> **Consejo.** Nadie entra solo: hasta que no la apruebas, la solicitud no cambia el campeonato. Una misma dirección puede mandar 5 solicitudes por hora y un mismo perfil de Steam solo una. Las rechazadas se borran a los 30 días.
+En la misma tarjeta, **Revisión y avisos**:
+
+- **Campeonato abierto**: las solicitudes se aprueban solas. Howler comprueba el perfil de Steam en segundo plano y la inscribe con el equipo y el coche que pidió (si existen). Si el perfil no se puede comprobar, la solicitud se queda pendiente.
+- **Los moderadores pueden aprobar y rechazar**: lo hacen desde **Competición → Inscripciones** con su cuenta, sin ver los correos.
+- **Avisar por Discord**: cada solicitud nueva manda el aviso **Nueva inscripción** (actívalo también en **Comunidad y web → Discord**).
+
+**Competición → Inscripciones** reúne las solicitudes pendientes de todos los campeonatos.
+
+![Inscripciones](manual/img/panel-inscripciones.png)
+
+> **Consejo.** Sin «Campeonato abierto» nadie entra solo: hasta que no la apruebas, la solicitud no cambia el campeonato. Una misma dirección puede mandar 5 solicitudes por hora y un mismo perfil de Steam solo una. Las rechazadas se borran a los 30 días.
 
 ## Cómo importar el historial de stracker
 
@@ -307,7 +321,7 @@ Para quitarlo, vacía el campo. Los plugins de AssettoServer escritos en C# (los
 
 *Para compartir tiempos entre dos servidores sin base de datos común. 10 minutos.*
 
-1. En el Howler A: **Ajustes → Conexiones → MultiHowler**. Rellena **Dirección de tu web** y pulsa **Copiar invitación**.
+1. En el Howler A: **Comunidad y web → MultiHowler**. Rellena **Dirección de tu web** y pulsa **Copiar invitación**.
 2. Envía la invitación a la otra persona.
 3. En el Howler B, pega la invitación en **Vincular con otro Howler** y elige si quieres recibir, dar o ambas.
 4. En A aparece una solicitud: **Aprobar** con los permisos que quieras.
@@ -317,7 +331,18 @@ Para quitarlo, vacía el campo. Los plugins de AssettoServer escritos en C# (los
 Los datos solo viajan de A a B si A da **y** B recibe. Cada vínculo muestra cuándo fue la última sincronización. Puedes **ocultar** los datos de un vínculo (reversible) o **borrarlos**.
 
 > **Importante.** Basta con que uno de los dos sea accesible desde internet, pero los dos Howler deben estar encendidos para sincronizar. Lo mejor es que Howler arranque con Windows.
-Cada vínculo tiene además el interruptor **Compartir trayectorias** (apagado de serie; los dos lados deben activarlo): con él, el comparador y los fantasmas pueden usar las mejores vueltas de los pilotos del otro servidor.
+## Cómo tener la web siempre encendida (modo espectador)
+
+*Para que tu web siga abierta aunque apagues tu PC. Necesitas un equipo siempre encendido: un VPS, un NAS, una Raspberry o Docker.*
+
+1. Instala Howler en ese equipo (ver **Cómo usar Howler en Linux**; en Docker basta con `HOWLER_MODE: viewer` en `environment`).
+2. Activa el modo espectador en **Sistema → General → Web siempre encendida** y reinicia Howler. En ese modo Howler no escucha a ningún servidor de AC: solo sirve la web.
+3. Abre en ese equipo el puerto de la web (8420 de serie).
+4. Vincula los dos Howler con MultiHowler (sección anterior): tu Howler principal **da** y el espectador **recibe**.
+
+Tu Howler principal manda las vueltas nuevas cada minuto mientras está encendido y una última vez al apagarse. La cabecera de la web del espectador dice de quién son los datos y cuándo llegaron. El directo (mapa y torre) solo existe en la web de tu Howler principal.
+
+Cada vínculo de MultiHowler tiene además el interruptor **Compartir trayectorias** (apagado de serie; los dos lados deben activarlo): con él, el comparador y los fantasmas pueden usar las mejores vueltas de los pilotos del otro servidor.
 
 
 ## Cómo cambiar el aspecto de la web

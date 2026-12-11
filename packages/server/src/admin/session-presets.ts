@@ -2,13 +2,18 @@ import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { SETTINGS_BY_ID, validateSessions, validateSetting, type SessionsPlan, type SettingValue } from '@howler/shared';
+import { cleanPresetSetup, type PresetSetup } from './preset-setup';
 
 /**
  * Presets de sesión propios (un conjunto de ajustes y de sesiones con nombre). Viven en `<dataDir>/session-presets.json`, no en el
  * preset del servidor: son de quien usa Howler y valen para cualquier servidor. Cada ajuste se valida con el registro compartido.
  */
 
-export interface StoredSessionPreset { id: string; name: string; values: Record<string, SettingValue>; sessions: SessionsPlan }
+export interface StoredSessionPreset {
+  id: string; name: string; values: Record<string, SettingValue>; sessions: SessionsPlan;
+  /** Circuito, coches y clima (opcionales; ver `preset-setup.ts`). */
+  setup?: PresetSetup;
+}
 export interface SessionPresetsDto { presets: StoredSessionPreset[] }
 
 const FILE = 'session-presets.json';
@@ -36,7 +41,10 @@ export function readSessionPresets(dataDir: string): SessionPresetsDto {
     for (const p of Array.isArray(raw.presets) ? raw.presets : []) {
       const q = p as Partial<StoredSessionPreset>;
       if (!q || typeof q.id !== 'string' || !ID.test(q.id) || typeof q.name !== 'string' || typeof q.values !== 'object' || q.values === null) continue;
-      try { presets.push({ id: q.id, name: q.name.slice(0, MAX_SESSION_PRESET_NAME), values: clean(q.values), sessions: validateSessions(q.sessions) }); } catch { /* preset roto: se salta */ }
+      try {
+        const setup = cleanPresetSetup(q.setup);
+        presets.push({ id: q.id, name: q.name.slice(0, MAX_SESSION_PRESET_NAME), values: clean(q.values), sessions: validateSessions(q.sessions), ...(setup ? { setup } : {}) });
+      } catch { /* preset roto: se salta */ }
     }
     return { presets: presets.slice(0, MAX_SESSION_PRESETS) };
   } catch {
@@ -54,14 +62,15 @@ function write(dataDir: string, data: SessionPresetsDto): SessionPresetsDto {
 }
 
 /** Guarda un preset nuevo, o sustituye el que tenga el mismo nombre. */
-export function saveSessionPreset(dataDir: string, name: string, values: Record<string, unknown>, sessions: unknown): SessionPresetsDto {
+export function saveSessionPreset(dataDir: string, name: string, values: Record<string, unknown>, sessions: unknown, setup?: PresetSetup): SessionPresetsDto {
   const n = name.trim().replace(/\s+/g, ' ');
   if (n === '') throw new Error('El preset necesita un nombre.');
   if (n.length > MAX_SESSION_PRESET_NAME) throw new Error(`El nombre es demasiado largo (máximo ${MAX_SESSION_PRESET_NAME} letras).`);
-  const preset = { values: clean(values), sessions: validateSessions(sessions) };
+  const cleaned = cleanPresetSetup(setup);
+  const preset: Omit<StoredSessionPreset, 'id' | 'name'> = { values: clean(values), sessions: validateSessions(sessions), setup: cleaned };
   const cur = readSessionPresets(dataDir);
   const same = cur.presets.find((p) => p.name.toLowerCase() === n.toLowerCase());
-  if (same) return write(dataDir, { presets: cur.presets.map((p) => (p.id === same.id ? { ...p, ...preset } : p)) });
+  if (same) return write(dataDir, { presets: cur.presets.map((p) => (p.id === same.id ? { id: p.id, name: p.name, ...preset } : p)) });
   if (cur.presets.length >= MAX_SESSION_PRESETS) throw new Error(`Ya hay ${MAX_SESSION_PRESETS} presets: borra alguno antes de guardar otro.`);
   return write(dataDir, { presets: [...cur.presets, { id: `s${randomBytes(6).toString('hex')}`, name: n, ...preset }] });
 }

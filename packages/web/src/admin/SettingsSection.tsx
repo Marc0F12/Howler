@@ -52,7 +52,7 @@ export function SettingsSection({ state, refresh, update, onUpdate }: { state: A
       {update && <UpdatesCard s={update} onChange={onUpdate} />}
       <Card title={t('Carpeta del servidor de Assetto Corsa')}>
         <Field label={t('Carpeta')} hint={t('La que contiene acServer.exe y la carpeta presets.')}>
-          <input type="text" className="wide" value={dir} onChange={(e) => setDir(e.target.value)} spellCheck={false} />
+          <input type="text" className="wide" data-guide="server-dir" value={dir} onChange={(e) => setDir(e.target.value)} spellCheck={false} />
           <button
             type="button"
             className="btn"

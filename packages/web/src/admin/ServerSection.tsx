@@ -6,6 +6,7 @@ import { adminApi } from './adminApi';
 import { CarChecksumAlert, useCarChecksumProblems } from './CarChecksumAlert';
 import { isGoodNews, parseLogLine, type ParsedLine } from './console-lines';
 import { ServerDiagnosisAlert, useServerPreflight } from './ServerDiagnosisAlert';
+import { UdpLinkAlert } from './UdpLinkAlert';
 import { Card, ConfirmButton, Notice, useNotice } from './ui';
 
 const LABEL: Record<ServerState, string> = {
@@ -92,6 +93,7 @@ export function ServerSection({ state, refresh }: { state: AdminStateDto; refres
             {t('Hay un servidor de AC en marcha que no ha arrancado Howler (por ejemplo desde Content Manager). Mientras esté encendido no se puede arrancar otro, y desde aquí tampoco se puede parar de forma limpia. Páralo donde lo arrancaste, o úsalo siempre desde este panel.')}
           </p>
         )}
+        {state.udpLink && <UdpLinkAlert link={state.udpLink} preset={state.settings.server.preset} listenPort={state.settings.acsp.listenPort} startedByHowler={s === 'running'} onChanged={refresh} />}
         {!state.check.ok && <p className="warn">{t('La carpeta del servidor no es válida:')} {state.check.problems.map(tm).join(' ')} {t('Revísala en Ajustes.')}</p>}
         {state.server.lastExit && !state.server.lastExit.expected && s === 'stopped' && (
           <p className="warn">{t('El servidor se cerró solo (código {code}). Mira las últimas líneas de la consola para ver el motivo.', { code: state.server.lastExit.code ?? '?' })}</p>
@@ -101,7 +103,7 @@ export function ServerSection({ state, refresh }: { state: AdminStateDto; refres
         {s === 'stopped' && <ServerDiagnosisAlert items={diagnosis} onChanged={() => { reloadPreflight(); reload(); }} onStartAnyway={start} />}
 
         <div className="actions">
-          <button type="button" className="btn primary" disabled={s !== 'stopped' || state.externalServerRunning || !state.check.ok || problems.length > 0 || preflight.length > 0} onClick={start}>
+          <button type="button" className="btn primary" data-guide="start" disabled={s !== 'stopped' || state.externalServerRunning || !state.check.ok || problems.length > 0 || preflight.length > 0} onClick={start}>
             {t('Arrancar')}
           </button>
           <ConfirmButton

@@ -81,6 +81,8 @@ export function parseDrivetrainIni(text: string): { traction: string | null; gea
 export interface ContentReader {
   carInfo(id: string): { name: string; brand: string | null } | null;
   trackInfo(track: string, layout: string): { name: string; country: string | null } | null;
+  /** Ruta del `ui_track.json` de un circuito (o layout), si existe. */
+  trackUiFile(track: string, layout: string): string | null;
   /** Ficha para una tarjeta: nombre, marca/país y especificaciones (solo lo que el contenido instalado trae). */
   carCard(id: string): ContentCardDto | null;
   trackCard(track: string, layout: string): ContentCardDto | null;
@@ -147,6 +149,11 @@ export function createContentReader(contentDirs: string[]): ContentReader {
       const json = dir && readJson(join(dir, 'ui', 'ui_car.json'));
       const name = json && str(json.name);
       return name ? { name, brand: str(json.brand) } : null;
+    },
+    trackUiFile(track, layout) {
+      const dir = trackUi(track, layout);
+      const file = dir && join(dir, 'ui_track.json');
+      return file && existsSync(file) ? file : null;
     },
     trackInfo(track, layout) {
       const dir = trackUi(track, layout);

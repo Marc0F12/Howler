@@ -41,21 +41,23 @@ export class AcspLink {
     // Cada reenvío necesita un puerto propio para que las respuestas del otro plugin vuelvan solo a él
     const relaysReady = this.relays.map((r) => new Promise<void>((res, rej) => { r.once('error', rej); r.bind(0, FORWARD_HOST, () => { r.off('error', rej); res(); }); }));
     return Promise.all(relaysReady).then(() => new Promise<void>((resolve, reject) => {
-      this.socket.once('error', reject);
+      const logErrors = () => this.socket.on('error', (err) => console.error('[acsp] error de socket:', err.message));
+      // Si el puerto está ocupado, Howler sigue en marcha (el panel lo explica): el socket queda con un oyente de errores para no caerse.
+      this.socket.once('error', (err) => { logErrors(); reject(err); });
       this.socket.bind(this.cfg.listenPort, this.cfg.listenHost, () => {
-        this.socket.off('error', reject);
-        this.socket.on('error', (err) => console.error('[acsp] error de socket:', err.message));
+        this.socket.removeAllListeners('error');
+        logErrors();
         resolve();
       });
     }));
   }
 
   send(c: Command) {
-    this.socket.send(encodeCommand(c), this.cfg.serverPort, this.cfg.serverHost);
+    try { this.socket.send(encodeCommand(c), this.cfg.serverPort, this.cfg.serverHost); } catch (e) { console.error('[acsp] no se pudo enviar:', e instanceof Error ? e.message : e); }
   }
 
   stop() {
-    this.socket.close();
+    try { this.socket.close(); } catch { /* ya cerrado o sin abrir */ }
     for (const r of this.relays) r.close();
   }
 }

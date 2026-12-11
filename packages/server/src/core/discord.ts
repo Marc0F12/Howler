@@ -84,6 +84,8 @@ export interface NotifierDeps {
   session: () => SessionSummary | null;
   scopes: (lapId: number) => LapRecordScopes | null;
   championship: (id: number) => { name: string; rounds: number } | null;
+  /** Datos del aviso de inscripción nueva, o null si ese campeonato no quiere avisos. */
+  signup?: (championshipId: number) => { championship: string; name: string; pending: number } | null;
   carName: (id: string) => string;
   trackName: (track: string, layout: string) => string;
   /** Nombre e insignia de este Howler, para los huecos {servidor} e {insignia}. */
@@ -149,6 +151,11 @@ export function startDiscordNotifier(d: NotifierDeps): () => void {
       case 'schedule': {
         const track = e.track ? d.trackName(e.track, e.layout) : '';
         emit(e.kind === 'soon' ? 'eventSoon' : 'eventStart', { evento: e.name, minutos: String(e.minutes), circuito: track });
+        return;
+      }
+      case 'signup': {
+        const s = d.signup?.(e.id);
+        if (s) emit('signupNew', { campeonato: s.championship, piloto: s.name, pendientes: String(s.pending) });
         return;
       }
       case 'championship': {

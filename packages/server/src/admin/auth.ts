@@ -28,9 +28,9 @@ const PROXY_HEADERS = ['forwarded', 'x-forwarded-for', 'x-forwarded-host', 'x-fo
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 
 /** Lo que no se puede hacer desde fuera del PC, ni siquiera siendo administrador (cambia el programa, los archivos o las cuentas). */
-export const LOCAL_ONLY = /^\/admin\/api\/(settings|update\/apply|backup|open-web|server\/connect|accounts|detect)(\/|$)/;
+export const LOCAL_ONLY = /^\/admin\/api\/(settings|update\/apply|backup|open-web|server\/connect|accounts|detect|world-map\/write-file)(\/|$)/;
 
-const READ = /^\/admin\/api\/(state|ping|me|laps|penalties(\/sessions)?|drivers|schedule|server\/(logs|diagnosis)|control\/time|weather|championships(\/\d+(\/candidates)?)?|race-penalties|lap-rules)$/;
+const READ = /^\/admin\/api\/(state|ping|me|laps|penalties(\/sessions)?|drivers|schedule|server\/(logs|diagnosis)|control\/time|weather|championships(\/\d+(\/candidates)?)?|race-penalties|lap-rules|signups)$/;
 const MOD_WRITE: [string, RegExp][] = [
   ['POST', /^\/admin\/api\/control\/[\w-]+$/],
   ['POST', /^\/admin\/api\/penalties$/],
@@ -38,6 +38,8 @@ const MOD_WRITE: [string, RegExp][] = [
   ['POST', /^\/admin\/api\/laps\/\d+\/(void|valid|reset)$/],
   ['POST', /^\/admin\/api\/championships\/\d+\/(assign|adjustments)$/],
   ['DELETE', /^\/admin\/api\/championships\/\d+\/adjustments\/\d+$/],
+  // Solo en los campeonatos que lo permiten (la ruta lo comprueba con `moderatorsApprove`)
+  ['POST', /^\/admin\/api\/championships\/\d+\/signups\/\d+\/(approve|reject)$/],
 ];
 
 export type Caller = { kind: 'local' } | { kind: 'remote'; account: { id: string; name: string; role: AccountRole } | null };

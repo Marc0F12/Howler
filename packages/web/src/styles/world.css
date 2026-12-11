@@ -77,3 +77,10 @@
 .wm-hits { position: absolute; z-index: 20; left: 0; top: 100%; width: min(560px, 100%); margin: 4px 0 0; padding: 4px; list-style: none; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r2); }
 .wm-hits button { width: 100%; padding: 6px 10px; font: inherit; font-size: var(--fs-sm); text-align: left; color: var(--text); background: none; border: 0; border-radius: var(--r2); cursor: pointer; }
 .wm-hits button:hover, .wm-hits button:focus-visible { background: var(--surface); }
+
+.world-off td { opacity: .6; }
+.world-off td:first-child { opacity: 1; }
+.world-eye { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; color: var(--text); background: none; border: 0; border-radius: var(--r2); cursor: pointer; }
+.world-eye:hover { background: var(--surface-2); }
+.world-eye[aria-pressed='true'] { color: var(--muted); }
+.world-off td { color: var(--muted); }

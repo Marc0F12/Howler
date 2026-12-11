@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Fastify from 'fastify';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SCORING_PRESETS } from '@howler/shared';
+import { DEFAULT_SIGNUP_SETTINGS, SCORING_PRESETS } from '@howler/shared';
 import { DatabaseSync } from 'node:sqlite';
 import { createImageStore } from '../core/championship-images';
 import { schema, type HowlerConfig } from '../config';
@@ -73,6 +73,12 @@ describe('mapa del mundo', () => {
     expect(ok.statusCode).toBe(200);
     expect(ok.json().online).toBe(true);
     expect(ctx.config.worldMap.manual['monza|']).toEqual({ lat: 45.6, lon: 9.29 });
+    // ocultar circuitos: se guarda, y una orden sin la lista no la borra
+    const hide = await app.inject({ method: 'PUT', url: '/admin/api/world-map', headers: H, payload: JSON.stringify({ online: true, manual: {}, hidden: ['inventado|'] }) });
+    expect(hide.statusCode).toBe(200);
+    expect(ctx.config.worldMap.hidden).toEqual(['inventado|']);
+    await app.inject({ method: 'PUT', url: '/admin/api/world-map', headers: H, payload: JSON.stringify({ online: false, manual: {} }) });
+    expect(ctx.config.worldMap.hidden).toEqual(['inventado|']);
     const bad = await app.inject({ method: 'PUT', url: '/admin/api/world-map', headers: H, payload: JSON.stringify({ online: false, manual: { x: { lat: 120, lon: 0 } } }) });
     expect(bad.statusCode).toBe(400);
   });
@@ -673,6 +679,34 @@ describe('cuentas y acceso remoto', () => {
     expect((await remoteReq(app, 'GET', '/admin/api/laps', { cookie: view.cookie })).statusCode).toBe(200);
     expect((await remoteReq(app, 'GET', '/admin/api/server-password', { cookie: view.cookie })).statusCode).toBe(403);
     expect((await remoteReq(app, 'POST', '/admin/api/control/say', { cookie: view.cookie, payload: { message: 'hola' } })).statusCode).toBe(403);
+  });
+
+  it('los moderadores solo aprueban inscripciones donde se les deja, y sin ver los correos', async () => {
+    const { app, auth, repo } = await make(true);
+    await auth.create({ name: 'moda', password: PW, role: 'moderator' });
+    await auth.create({ name: 'miron', password: PW, role: 'viewer' });
+    const id = repo.championships.save(null, { name: 'Copa', format: 'individual', status: 'active', scoring: SCORING_PRESETS.f1!.config, teams: [], entries: [], rounds: [{ track: 'monza', cars: [] }] });
+    repo.signups.setSettings(id, { ...DEFAULT_SIGNUP_SETTINGS, enabled: true, askEmail: true });
+    repo.signups.submit(id, { name: 'Ana', steam: 'https://steamcommunity.com/profiles/76561198000000001', team: '', car: '', email: 'ana@example.com', answers: [] }, []);
+    const sid = repo.signups.list(id)[0]!.id;
+    const mod = await login(app, 'moda');
+    expect((await remoteReq(app, 'GET', '/admin/api/signups', { cookie: mod.cookie })).json().championships).toEqual([]);
+    expect((await remoteReq(app, 'POST', `/admin/api/championships/${id}/signups/${sid}/reject`, { cookie: mod.cookie, payload: {} })).statusCode).toBe(403);
+    expect((await remoteReq(app, 'GET', `/admin/api/championships/${id}/signups`, { cookie: mod.cookie })).statusCode).toBe(403); // el detalle con correos, no
+    repo.signups.setSettings(id, { ...repo.signups.settings(id), moderatorsApprove: true });
+    const q = (await remoteReq(app, 'GET', '/admin/api/signups', { cookie: mod.cookie })).json();
+    expect(q.championships[0].requests[0]).toMatchObject({ name: 'Ana', email: '' });
+    expect((await remoteReq(app, 'POST', `/admin/api/championships/${id}/signups/${sid}/reject`, { cookie: mod.cookie, payload: {} })).statusCode).toBe(200);
+    // «Solo ver» no ve la cola (lleva datos personales)
+    const view = await login(app, 'miron');
+    expect((await remoteReq(app, 'GET', '/admin/api/signups', { cookie: view.cookie })).statusCode).toBe(403);
+  });
+
+  it('el modo espectador guardado no cambia el modo en marcha hasta reiniciar', async () => {
+    const { app } = await make(false);
+    const r = await local(app, 'POST', '/admin/api/settings/mode', { mode: 'viewer' });
+    expect(r.statusCode).toBe(200);
+    expect((await local(app, 'GET', '/admin/api/state')).json().settings.modeNext).toBe('viewer');
   });
 
   it('rechaza peticiones de otro origen y cierra la sesión al salir, cambiar la contraseña o borrar la cuenta', async () => {

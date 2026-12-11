@@ -9,5 +9,6 @@ import { enBadges } from './badges';
 import { enSession } from './session';
 import { enSchedule } from './schedule';
 import { enAccounts } from './accounts';
+import { enOnboard } from './onboard';
 
-registerEnglish({ ...enCommon, ...enServer, ...enDiscord, ...enWeb, ...enModules, ...enMore, ...enBadges, ...enSession, ...enSchedule, ...enAccounts });
+registerEnglish({ ...enCommon, ...enServer, ...enDiscord, ...enWeb, ...enModules, ...enMore, ...enBadges, ...enSession, ...enSchedule, ...enAccounts, ...enOnboard });

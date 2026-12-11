@@ -16,6 +16,7 @@ function savedMode(): MapMode {
 export function WorldPage() {
   const { data, error } = useLive(api.world, [], (e) => e.type === 'lap' || e.type === 'results');
   const [pick, setPick] = useState<MapMode>(savedMode);
+  const touch = typeof window !== 'undefined' && window.matchMedia('(hover: none)').matches;
   if (error && !data) return <p className="empty">{t('No se pudo cargar el mapa.')}</p>;
   if (!data) return <p className="empty">{t('Cargando…')}</p>;
   // Los mapas en línea solo se ofrecen si el administrador los ha permitido
@@ -36,7 +37,7 @@ export function WorldPage() {
         <Empty next={t('El administrador puede ubicar los circuitos en el panel: Comunidad y web → Mapa del mundo.')}>{t('Ningún circuito jugado tiene ubicación todavía.')}</Empty>
       ) : (
         <>
-          <p className="muted wm-hint">{t('Pasa el cursor por un circuito para ver sus 3 mejores tiempos; pulsa para abrir su ficha.')}</p>
+          <p className="muted wm-hint">{touch ? t('Toca un circuito para ver sus 3 mejores tiempos; vuelve a tocarlo para abrir su ficha.') : t('Pasa el cursor por un circuito para ver sus 3 mejores tiempos; pulsa para abrir su ficha.')}</p>
           <WorldMap pins={data.pins} mode={mode} />
         </>
       )}
